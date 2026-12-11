@@ -22,6 +22,8 @@ if [ ! -d .git ]; then
   git config user.name "Damane"
   git config user.email "digitalproduct188@users.noreply.github.com"
 fi
+git config maintenance.auto false
+git config gc.auto 0
 
 # نسخ الملفات (مع الحفاظ على .git)
 find . -maxdepth 1 -mindepth 1 ! -name .git -exec rm -rf {} +
@@ -40,9 +42,9 @@ if git diff --cached --quiet; then
   echo "لا تغييرات جديدة."
   exit 0
 fi
-git commit -q -m "$MSG"
+git commit -q -m "$MSG" || true
 
 TOK="$(gh auth token)"
-git -c credential.helper= push -q "https://x-access-token:$TOK@github.com/$REPO.git" main
+git -c credential.helper= -c maintenance.auto=false push -q "https://x-access-token:$TOK@github.com/$REPO.git" main
 echo "✓ نُشر: https://digitalproduct188.github.io/damane/"
 echo "  (GitHub Pages يستغرق ~30 ثانية لظهور التحديث)"
