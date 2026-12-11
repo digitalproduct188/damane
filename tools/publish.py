@@ -59,6 +59,7 @@ def local_files():
             rel = os.path.relpath(p, ROOT).replace(os.sep, '/')
             with open(p, 'rb') as f:
                 files[rel] = f.read()
+    files['.nojekyll'] = b''  # يمنع Jekyll من تجاهل ملفات مثل _headers
     return files
 
 
