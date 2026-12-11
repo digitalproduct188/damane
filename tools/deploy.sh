@@ -53,8 +53,6 @@ fi
 git commit -q -m "$MSG"
 
 TOK="$(gh auth token)"
-echo "DBG cwd=$(pwd) git=$(command -v git) exec=$(git --exec-path) GE=$GIT_EXEC_PATH"
-ls -l "$(git --exec-path)/git-remote-https" | head -1
 # ملاحظة: </dev/null ضروري في هذه البيئة (stdin مغلق يمنع git من تشغيل helper)
 git -c credential.helper= push -q "https://x-access-token:$TOK@github.com/$REPO.git" main </dev/null
 echo "✓ نُشر: https://digitalproduct188.github.io/damane/"
