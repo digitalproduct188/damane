@@ -107,7 +107,10 @@ damane/
 للتشغيل الحقيقي:
 
 1. أنشئ مشروعًا على [supabase.com](https://supabase.com)
-2. SQL Editor → الصق `sql/schema.sql` → Run (ينشئ الجداول + RLS + الدوال + Buckets)
+2. **افتح `sql.html`** (صفحة «تشغيل قاعدة البيانات») → زر **نسخ المخطط الكامل** → الصقه في
+   SQL Editor → **Run** (ينشئ الجداول + RLS + الدوال + Buckets).
+   الصفحة تنسخ الملف كما هو، وتتجنّب أخطاء النسخ اليدوي (مثل `syntax error at or near ";"`).
+   بديل: شغّل `sql/01-tables.sql` ثم `02-functions.sql` ثم `03-security.sql` بالترتيب.
 3. Authentication → Users → Add user (بريدك وكلمة السر)
 4. نفّذ:
    ```sql
@@ -119,6 +122,14 @@ damane/
    supabase: { url: 'https://xxxx.supabase.co', anonKey: 'eyJhbGci...' }
    ```
 6. افتح `admin/settings.html` → **اختبار الاتصال**، ثم `admin/cloud.html` وسجّل الدخول بحساب Supabase.
+
+> **أتمتة اختيارية:** بوجود Personal Access Token من
+> [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens)
+> يمكن تنفيذ الخطوات 2–4 وكتابة المفتاحين بأمر واحد:
+> ```bash
+> SUPABASE_ACCESS_TOKEN=sbp_xxx python3 tools/supabase-setup.py \
+>   --ref <project-ref> --email you@example.com --password 'كلمة-قوية' --write-config
+> ```
 
 الدوال الجاهزة: `create_order` (ينشئ الطلب + العميل + البنود)، `attach_proof` (إيصال من صفحة العميل)،
 `deliver_order` (تسليم تلقائي من المخزون)، `confirm_and_deliver` (تأكيد الدفع + التسليم بضغطة واحدة)،

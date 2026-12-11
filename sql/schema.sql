@@ -1,9 +1,13 @@
 -- ============================================================
---  ضمانة | DAMANE — مخطط قاعدة البيانات (Supabase / PostgreSQL)
---  شغّله في SQL Editor مرة واحدة.
+--  DAMANE | Database schema for Supabase (PostgreSQL)
+--  Run once in the SQL Editor: https://supabase.com/dashboard
+--  Copy page (recommended on phone): https://damane.netlify.app/sql.html
+--  Parts: 1) tables  2) functions  3) security & storage
+--  The script is safe to run more than once (idempotent).
 -- ============================================================
 
--- ============ 1. الأدوار والموظفون ============
+-- @part:1
+-- ---------- 1. Staff profiles ----------
 create table if not exists public.profiles (
   id          uuid primary key references auth.users on delete cascade,
   full_name   text not null default '',
@@ -13,7 +17,7 @@ create table if not exists public.profiles (
   created_at  timestamptz not null default now()
 );
 
--- يُسمح للموظفين فقط بإدارة البيانات الحساسة
+-- Only active staff can manage sensitive data.
 create or replace function public.is_staff() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -30,7 +34,7 @@ language sql stable security definer set search_path = public as $$
   );
 $$;
 
--- ============ 2. المنتجات والباقات ============
+-- ---------- 2. Products and plans ----------
 create table if not exists public.products (
   id            uuid primary key default gen_random_uuid(),
   slug          text unique not null,
@@ -59,7 +63,7 @@ create table if not exists public.product_plans (
   active      boolean default true
 );
 
--- ============ 3. المخزون الرقمي (سري) ============
+-- ---------- 3. Digital stock (secret) ----------
 create table if not exists public.digital_stock (
   id          uuid primary key default gen_random_uuid(),
   product_id  uuid references public.products on delete cascade,
@@ -72,14 +76,14 @@ create table if not exists public.digital_stock (
   used_at     timestamptz,
   created_at  timestamptz default now()
 );
--- ترقية قواعد البيانات القديمة (v1.0 → v1.1): المخزون بالمُعرّف النصي sku
+-- Upgrade v1.0 -> v1.1: stock is addressed by text SKU.
 alter table public.digital_stock add column if not exists sku text default '';
 alter table public.digital_stock alter column product_id drop not null;
 
 create index if not exists digital_stock_avail on public.digital_stock (product_id) where used = false;
 create index if not exists digital_stock_sku_avail on public.digital_stock (sku) where used = false;
 
--- ============ 4. العملاء ============
+-- ---------- 4. Customers ----------
 create table if not exists public.customers (
   id          uuid primary key default gen_random_uuid(),
   name        text not null,
@@ -93,9 +97,19 @@ create table if not exists public.customers (
 );
 create index if not exists customers_phone on public.customers (phone);
 
--- ============ 5. الطلبات ============
-create type order_status as enum ('pending','paid','delivered','awaiting_stock','cancelled');
-create type pay_method   as enum ('ccp','baridimob','card','usdt','cod');
+-- ---------- 5. Orders ----------
+-- Enum types are wrapped so the script can be re-run safely.
+do $$
+begin
+  create type public.order_status as enum ('pending','paid','delivered','awaiting_stock','cancelled');
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  create type public.pay_method as enum ('ccp','baridimob','card','usdt','cod');
+exception when duplicate_object then null;
+end $$;
 
 create table if not exists public.orders (
   id             uuid primary key default gen_random_uuid(),
@@ -107,14 +121,14 @@ create table if not exists public.orders (
   commune        text default '',
   address        text default '',
   note           text default '',
-  payment_method pay_method not null default 'ccp',
+  payment_method public.pay_method not null default 'ccp',
   proof_url      text default '',
   subtotal       numeric(12,2) not null default 0,
   discount       numeric(12,2) default 0,
   shipping       numeric(12,2) default 0,
   total          numeric(12,2) not null default 0,
   coupon         text default '',
-  status         order_status not null default 'pending',
+  status         public.order_status not null default 'pending',
   payment_status text not null default 'unpaid',
   delivery       jsonb default '[]'::jsonb,
   timeline       jsonb default '[]'::jsonb,
@@ -137,10 +151,10 @@ create table if not exists public.order_items (
   price       numeric(12,2) not null default 0
 );
 
--- ترقية: ربط عنصر الطلب بالمنتج عبر sku (للأنظمة المنشأة سابقًا)
+-- Upgrade: link order items to products by SKU.
 alter table public.order_items add column if not exists sku text default '';
 
--- ============ 6. الكوبونات والمصاريف والإعدادات ============
+-- ---------- 6. Coupons, expenses, settings ----------
 create table if not exists public.coupons (
   id         uuid primary key default gen_random_uuid(),
   code       text unique not null,
@@ -175,7 +189,7 @@ create table if not exists public.activity_log (
   at         timestamptz default now()
 );
 
--- ============ 7. المحادثات ============
+-- ---------- 7. Conversations ----------
 create table if not exists public.conversations (
   id         uuid primary key default gen_random_uuid(),
   name       text not null,
@@ -192,94 +206,29 @@ create table if not exists public.messages (
   at              timestamptz default now()
 );
 
--- ============================================================
---  RLS — سياسات الأمان
--- ============================================================
-alter table public.profiles       enable row level security;
-alter table public.products       enable row level security;
-alter table public.product_plans  enable row level security;
-alter table public.digital_stock  enable row level security;
-alter table public.customers      enable row level security;
-alter table public.orders         enable row level security;
-alter table public.order_items    enable row level security;
-alter table public.coupons        enable row level security;
-alter table public.expenses       enable row level security;
-alter table public.settings       enable row level security;
-alter table public.activity_log   enable row level security;
-alter table public.conversations  enable row level security;
-alter table public.messages       enable row level security;
+-- ---------- 8. Delivery log (used by reports) ----------
+create table if not exists public.order_deliveries (
+  id         bigserial primary key,
+  order_id   uuid not null references public.orders on delete cascade,
+  item       text,
+  email      text,
+  password   text,
+  created_at timestamptz default now()
+);
 
--- المتجر العام: قراءة المنتجات والباقات والإعدادات
-drop policy if exists p_products_read on public.products;
-create policy p_products_read on public.products for select using (active or public.is_staff());
-drop policy if exists p_products_write on public.products;
-create policy p_products_write on public.products for all using (public.is_manager()) with check (public.is_manager());
-
-drop policy if exists p_plans_read on public.product_plans;
-create policy p_plans_read on public.product_plans for select using (active or public.is_staff());
-drop policy if exists p_plans_write on public.product_plans;
-create policy p_plans_write on public.product_plans for all using (public.is_manager()) with check (public.is_manager());
-
--- المخزون: لا قراءة إطلاقًا من المتصفح (التسليم فقط عبر الدالة)
-drop policy if exists p_stock_mgr on public.digital_stock;
-create policy p_stock_mgr on public.digital_stock for all using (public.is_manager()) with check (public.is_manager());
-
--- العملاء: الموظفون فقط
-drop policy if exists p_customers on public.customers;
-create policy p_customers on public.customers for all using (public.is_staff()) with check (public.is_staff());
-
--- الطلبات: الإنشاء مسموح للزائر، القراءة للموظفين فقط
-drop policy if exists p_orders_insert on public.orders;
-create policy p_orders_insert on public.orders for insert with check (true);
-drop policy if exists p_orders_staff on public.orders;
-create policy p_orders_staff on public.orders for select using (public.is_staff());
-drop policy if exists p_orders_update on public.orders;
-create policy p_orders_update on public.orders for update using (public.is_staff());
-
-drop policy if exists p_items_insert on public.order_items;
-create policy p_items_insert on public.order_items for insert with check (true);
-drop policy if exists p_items_staff on public.order_items;
-create policy p_items_staff on public.order_items for select using (public.is_staff());
-
--- الكوبونات: القراءة للتحقق من الصلاحية، الإدارة للمديرين
-drop policy if exists p_coupons_read on public.coupons;
-create policy p_coupons_read on public.coupons for select using (active or public.is_staff());
-drop policy if exists p_coupons_mgr on public.coupons;
-create policy p_coupons_mgr on public.coupons for all using (public.is_manager()) with check (public.is_manager());
-
--- المصاريف والسجلات والفريق: إدارة
-drop policy if exists p_expenses on public.expenses;
-create policy p_expenses on public.expenses for all using (public.is_manager()) with check (public.is_manager());
-drop policy if exists p_activity on public.activity_log;
-create policy p_activity on public.activity_log for all using (public.is_staff()) with check (public.is_staff());
-drop policy if exists p_profiles_self on public.profiles;
-create policy p_profiles_self on public.profiles for select using (id = auth.uid() or public.is_manager());
-drop policy if exists p_profiles_mgr on public.profiles;
-create policy p_profiles_mgr on public.profiles for all using (public.is_manager()) with check (public.is_manager());
-
--- المحادثات: فريق الدعم
-drop policy if exists p_conv on public.conversations;
-create policy p_conv on public.conversations for all using (public.is_staff()) with check (public.is_staff());
-drop policy if exists p_msg on public.messages;
-create policy p_msg on public.messages for all using (public.is_staff()) with check (public.is_staff());
-
--- الإعدادات: قراءة عامة، كتابة للمدير
-drop policy if exists p_settings_read on public.settings;
-create policy p_settings_read on public.settings for select using (true);
-drop policy if exists p_settings_write on public.settings;
-create policy p_settings_write on public.settings for all using (public.is_manager()) with check (public.is_manager());
-
--- ============================================================
---  الدوال
--- ============================================================
-
--- توليد رقم طلب متسلسل
+-- ---------- 9. Order number sequence ----------
 create sequence if not exists order_no_seq start 1041;
 
+-- @part:2
+-- ============================================================
+--  FUNCTIONS
+-- ============================================================
+
+-- Next sequential order number.
 create or replace function public.next_order_no() returns text
 language sql as $$ select 'DMN-' || nextval('order_no_seq'); $$;
 
--- إنشاء طلب من المتجر (زائر) مع ربط/إنشاء العميل
+-- Create an order from the storefront (anonymous visitor).
 create or replace function public.create_order(payload jsonb)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -331,7 +280,7 @@ begin
   return jsonb_build_object('ok', true, 'order_id', v_order, 'no', v_no, 'total', v_total);
 end $$;
 
--- إرفاق إيصال الدفع من صفحة الطلب (زائر يملك رقم الطلب + الهاتف)
+-- Attach a payment receipt from the order page (visitor knows order no + phone).
 create or replace function public.attach_proof(p_no text, p_phone text, p_url text)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -348,7 +297,7 @@ begin
   return jsonb_build_object('ok', true, 'url', p_url);
 end $$;
 
--- تسليم الطلب تلقائيًا من المخزون (موظفون فقط)
+-- Deliver an order automatically from stock (staff only).
 create or replace function public.deliver_order(p_order uuid)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -364,7 +313,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'غير مصرح');
   end if;
 
-  -- 1) التحقق من كفاية المخزون قبل استهلاك أي بيانات
+  -- 1) Check stock is sufficient before consuming anything.
   for v_item in select * from order_items where order_id = p_order loop
     select count(*) into v_avail
       from digital_stock
@@ -381,7 +330,7 @@ begin
     end if;
   end loop;
 
-  -- 2) الاستهلاك والتسليم
+  -- 2) Consume and deliver.
   for v_item in select * from order_items where order_id = p_order loop
     v_need := v_item.qty;
     v_creds := '[]'::jsonb;
@@ -427,7 +376,7 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- تأكيد الدفع + التسليم التلقائي بضغطة واحدة (موظفون فقط)
+-- Confirm payment + automatic delivery in one click (staff only).
 create or replace function public.confirm_and_deliver(p_order uuid)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -453,7 +402,7 @@ begin
                             'error', coalesce(v->>'error', ''));
 end $$;
 
--- ملخّص المخزون السحابي حسب الـSKU (موظفون فقط)
+-- Cloud stock summary grouped by SKU (staff only).
 create or replace function public.cloud_stock_summary()
 returns jsonb
 language sql security definer set search_path = public as $$
@@ -467,7 +416,7 @@ language sql security definer set search_path = public as $$
   ) t;
 $$;
 
--- تتبع الطلب للعميل (بدون كشف بيانات العملاء)
+-- Customer order tracking (does not expose customer records).
 create or replace function public.track_order(p_no text, p_phone text)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -485,7 +434,7 @@ begin
   return coalesce(v, '{}'::jsonb);
 end $$;
 
--- إحصائيات سريعة للوحة
+-- Quick dashboard statistics.
 create or replace function public.dashboard_stats()
 returns jsonb
 language sql security definer set search_path = public as $$
@@ -498,22 +447,90 @@ language sql security definer set search_path = public as $$
   ) from orders where public.is_staff();
 $$;
 
--- جدول تسليمات (مرجعية للتقارير)
-create table if not exists public.order_deliveries (
-  id         bigserial primary key,
-  order_id   uuid not null references public.orders on delete cascade,
-  item       text,
-  email      text,
-  password   text,
-  created_at timestamptz default now()
-);
-alter table public.order_deliveries enable row level security;
+-- @part:3
+-- ============================================================
+--  SECURITY (RLS) + STORAGE
+-- ============================================================
+alter table public.profiles          enable row level security;
+alter table public.products          enable row level security;
+alter table public.product_plans     enable row level security;
+alter table public.digital_stock     enable row level security;
+alter table public.customers         enable row level security;
+alter table public.orders            enable row level security;
+alter table public.order_items       enable row level security;
+alter table public.coupons           enable row level security;
+alter table public.expenses          enable row level security;
+alter table public.settings          enable row level security;
+alter table public.activity_log      enable row level security;
+alter table public.conversations     enable row level security;
+alter table public.messages          enable row level security;
+alter table public.order_deliveries  enable row level security;
+
+-- Public storefront: read products, plans, settings.
+drop policy if exists p_products_read on public.products;
+create policy p_products_read on public.products for select using (active or public.is_staff());
+drop policy if exists p_products_write on public.products;
+create policy p_products_write on public.products for all using (public.is_manager()) with check (public.is_manager());
+
+drop policy if exists p_plans_read on public.product_plans;
+create policy p_plans_read on public.product_plans for select using (active or public.is_staff());
+drop policy if exists p_plans_write on public.product_plans;
+create policy p_plans_write on public.product_plans for all using (public.is_manager()) with check (public.is_manager());
+
+-- Stock: never readable from the browser (delivery only through the function).
+drop policy if exists p_stock_mgr on public.digital_stock;
+create policy p_stock_mgr on public.digital_stock for all using (public.is_manager()) with check (public.is_manager());
+
+-- Customers: staff only.
+drop policy if exists p_customers on public.customers;
+create policy p_customers on public.customers for all using (public.is_staff()) with check (public.is_staff());
+
+-- Orders: visitors may insert, reading is staff only.
+drop policy if exists p_orders_insert on public.orders;
+create policy p_orders_insert on public.orders for insert with check (true);
+drop policy if exists p_orders_staff on public.orders;
+create policy p_orders_staff on public.orders for select using (public.is_staff());
+drop policy if exists p_orders_update on public.orders;
+create policy p_orders_update on public.orders for update using (public.is_staff());
+
+drop policy if exists p_items_insert on public.order_items;
+create policy p_items_insert on public.order_items for insert with check (true);
+drop policy if exists p_items_staff on public.order_items;
+create policy p_items_staff on public.order_items for select using (public.is_staff());
+
+-- Coupons: readable to validate, managed by managers.
+drop policy if exists p_coupons_read on public.coupons;
+create policy p_coupons_read on public.coupons for select using (active or public.is_staff());
+drop policy if exists p_coupons_mgr on public.coupons;
+create policy p_coupons_mgr on public.coupons for all using (public.is_manager()) with check (public.is_manager());
+
+-- Expenses, activity, team.
+drop policy if exists p_expenses on public.expenses;
+create policy p_expenses on public.expenses for all using (public.is_manager()) with check (public.is_manager());
+drop policy if exists p_activity on public.activity_log;
+create policy p_activity on public.activity_log for all using (public.is_staff()) with check (public.is_staff());
+drop policy if exists p_profiles_self on public.profiles;
+create policy p_profiles_self on public.profiles for select using (id = auth.uid() or public.is_manager());
+drop policy if exists p_profiles_mgr on public.profiles;
+create policy p_profiles_mgr on public.profiles for all using (public.is_manager()) with check (public.is_manager());
+
+-- Conversations: support team.
+drop policy if exists p_conv on public.conversations;
+create policy p_conv on public.conversations for all using (public.is_staff()) with check (public.is_staff());
+drop policy if exists p_msg on public.messages;
+create policy p_msg on public.messages for all using (public.is_staff()) with check (public.is_staff());
+
+-- Settings: public read, manager write.
+drop policy if exists p_settings_read on public.settings;
+create policy p_settings_read on public.settings for select using (true);
+drop policy if exists p_settings_write on public.settings;
+create policy p_settings_write on public.settings for all using (public.is_manager()) with check (public.is_manager());
+
+-- Delivery log.
 drop policy if exists p_deliv on public.order_deliveries;
 create policy p_deliv on public.order_deliveries for all using (public.is_staff()) with check (public.is_staff());
 
--- ============================================================
---  التخزين (Storage) — صور المنتجات وإيصالات الدفع
--- ============================================================
+-- ---------- Storage buckets: product images and payment receipts ----------
 insert into storage.buckets (id, name, public) values ('products', 'products', true)
   on conflict (id) do update set public = true;
 insert into storage.buckets (id, name, public) values ('proofs', 'proofs', true)
@@ -527,7 +544,7 @@ create policy s_products_write on storage.objects for all to authenticated
   using (bucket_id = 'products' and public.is_manager())
   with check (bucket_id = 'products' and public.is_manager());
 
--- الإيصالات: الزائر يرفع، والقراءة عامة (روابط غير قابلة للتخمين)
+-- Receipts: visitors upload, reading is public (unguessable URLs).
 drop policy if exists s_proofs_insert on storage.objects;
 create policy s_proofs_insert on storage.objects for insert to anon, authenticated
   with check (bucket_id = 'proofs');
@@ -535,4 +552,4 @@ drop policy if exists s_proofs_read on storage.objects;
 create policy s_proofs_read on storage.objects for select to anon, authenticated
   using (bucket_id = 'proofs');
 
--- نهاية المخطط
+-- End of schema.

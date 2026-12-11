@@ -31,15 +31,29 @@ bash tools/deploy.sh "رسالة"       # GitHub Pages (مرآة) — Git Data A
 
 ## Supabase (لتشغيل الطلبات من أي جهاز)
 1. أنشئ مشروعًا على supabase.com
-2. SQL Editor → `sql/schema.sql` → Run
+2. افتح **`sql.html`** → **نسخ المخطط الكامل** → الصقه في SQL Editor → **Run**
+   (الصفحة تنسخ الملف حرفيًا وتتجنّب تشويه النص العربي؛ بديل: `sql/01-tables.sql` ثم
+   `sql/02-functions.sql` ثم `sql/03-security.sql` بالترتيب)
 3. Authentication → Users → Add user (بريدك + كلمة سر)
-4. `insert into profiles (id, full_name, role) select id, 'المدير العام', 'owner' from auth.users where email='بريدك@example.com';`
+4. `insert into public.profiles (id, full_name, role) select id, 'المدير العام', 'owner' from auth.users where email='بريدك@example.com' on conflict (id) do update set role='owner', active=true;`
 5. Settings → API → انسخ `Project URL` و`anon key` إلى `assets/js/config.js` ثم:
 
 ```bash
+bash tools/deploy-netlify.sh
 bash tools/deploy.sh "ربط Supabase"
 ```
 
 6. `admin/cloud.html` → دخول سحابي → تبويب «المخزون السحابي» → أضف الحسابات
 7. عند كل طلب: زر «تأكيد الدفع والتسليم» → تسليم فوري تلقائي
-change 1797002328
+
+### أتمتة كاملة (اختياري)
+إن أنشأت **Personal Access Token** من
+https://supabase.com/dashboard/account/tokens يمكن تنفيذ كل ما سبق بأمر واحد:
+
+```bash
+SUPABASE_ACCESS_TOKEN=sbp_xxx \
+python3 tools/supabase-setup.py --ref <project-ref> \
+  --email you@example.com --password 'كلمة-قوية' --write-config
+```
+ينفّذ المخطط، ينشئ مستخدم Auth ويؤكّده، يضبط دوره `owner`، ويضع المفتاحين في `config.js`.
+
