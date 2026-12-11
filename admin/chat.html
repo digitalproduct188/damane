@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>المحادثات | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, toast, modal, timeAgo, money, param } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+
+  const ctx = mountAdmin({ active: 'chat', title: 'المحادثات', page: 'chat' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  let sel = param('id') || (Data.chat.list()[0] || {}).id || '';
+
+  function render() {
+    const list = Data.chat.list();
+    const c = sel ? Data.chat.get(sel) : list[0];
+    if (c && !sel) sel = c.id;
+
+    view.innerHTML = `
+      <div class="row-between wrap mb16">
+        <div><h2 style="font-size:18px">صندوق المحادثات</h2>
+          <p class="muted small">${list.length} محادثة · استخرج طلبًا من أي نص بضغطة واحدة.</p></div>
+        <div class="row">
+          <button class="btn btn-sm" id="newConv">+ محادثة</button>
+          <button class="btn btn-primary btn-sm" id="parseBtn">استخراج طلب من نص</button>
+        </div>
+      </div>
+
+      <div class="grid" style="grid-template-columns:320px 1fr;gap:14px;align-items:start" id="chatGrid">
+        <div class="card" style="padding:8px;max-height:66vh;overflow:auto">
+          ${list.map(x => {
+            const last = (x.messages || []).slice(-1)[0];
+            return `<div class="card card-flat mb8" data-c="${x.id}" style="padding:10px;cursor:pointer;${x.id === sel ? 'border-color:var(--brand);background:rgba(14,159,110,.09)' : ''}">
+              <div class="row-between"><b class="small">${esc(x.name)}</b><span class="tiny muted">${timeAgo(x.last_at)}</span></div>
+              <div class="tiny muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(last ? last.text : '—')}</div>
+              <div class="tiny muted" dir="ltr" style="text-align:right">${esc(x.phone)}</div>
+            </div>`;
+          }).join('') || '<div class="empty">لا محادثات</div>'}
+        </div>
+
+        <div class="card" style="min-height:66vh;display:flex;flex-direction:column">
+          ${c ? `
+            <div class="row-between mb8" style="border-bottom:1px solid var(--line);padding-bottom:10px">
+              <div><b>${esc(c.name)}</b><div class="tiny muted" dir="ltr">${esc(c.phone)}</div></div>
+              <div class="row">
+                <a class="btn btn-xs" target="_blank" rel="noopener" href="https://wa.me/213${esc(c.phone.replace(/^0/, ''))}">واتساب</a>
+                <button class="btn btn-xs btn-danger" id="delConv">حذف</button>
+              </div>
+            </div>
+            <div id="thread" style="flex:1;overflow:auto;padding:8px 2px;display:flex;flex-direction:column;gap:8px">
+              ${(c.messages || []).map(m => `
+                <div style="align-self:${m.from === 'agent' ? 'flex-start' : 'flex-end'};max-width:78%;
+                  background:${m.from === 'agent' ? 'rgba(52,211,153,.13)' : 'rgba(255,255,255,.06)'};
+                  border:1px solid ${m.from === 'agent' ? 'rgba(52,211,153,.3)' : 'var(--line)'};
+                  padding:8px 12px;border-radius:12px">
+                  <div class="small">${esc(m.text)}</div>
+                  <div class="tiny muted">${timeAgo(m.at)}</div>
+                </div>`).join('') || '<div class="empty">ابدأ المحادثة</div>'}
+            </div>
+            <div class="row mt8" style="gap:6px">
+              <input class="input" id="msg" placeholder="اكتب ردك…">
+              <button class="btn btn-primary" id="send">إرسال</button>
+            </div>` : `<div class="empty"><div class="big">💬</div><b>اختر محادثة</b></div>`}
+        </div>
+      </div>`;
+
+    if (window.innerWidth < 900) $('#chatGrid').style.gridTemplateColumns = '1fr';
+
+    view.querySelectorAll('[data-c]').forEach(el => el.onclick = () => { sel = el.dataset.c; render(); });
+    $('#newConv').onclick = newConv;
+    $('#parseBtn').onclick = parseOrder;
+    const send = $('#send');
+    if (send) {
+      const doSend = () => {
+        const v = $('#msg').value.trim(); if (!v) return;
+        Data.chat.send(sel, v, 'agent'); render();
+      };
+      send.onclick = doSend;
+      $('#msg').addEventListener('keydown', e => { if (e.key === 'Enter') doSend(); });
+      const th = $('#thread'); th.scrollTop = th.scrollHeight;
+      $('#delConv').onclick = () => { Data.chat.remove(sel); sel = ''; render(); };
+    }
+  }
+
+  function newConv() {
+    modal({
+      title: 'محادثة جديدة',
+      body: `<div class="field"><label class="label">اسم العميل</label><input class="input" id="n" ></div>
+             <div class="field"><label class="label">الهاتف</label><input class="input" id="p" placeholder="05xxxxxxxx"></div>`,
+      footer: `<button class="btn btn-primary" id="ok">إنشاء</button><button class="btn btn-ghost" id="no">إلغاء</button>`,
+      onMount(root, close) {
+        root.querySelector('#no').onclick = close;
+        root.querySelector('#ok').onclick = () => {
+          const name = root.querySelector('#n').value.trim(), phone = root.querySelector('#p').value.trim();
+          if (!name || !phone) return toast('أكمل البيانات', 'err');
+          const c = Data.chat.create({ name, phone }); sel = c.id; close(); render();
+        };
+      },
+    });
+  }
+
+  function parseOrder() {
+    const products = Data.products.list({ activeOnly: true });
+    modal({
+      title: 'استخراج طلب من نص محادثة',
+      wide: true,
+      body: `<p class="hint mb8">الصق نص المحادثة (واتساب / ماسنجر) وسنستخرج الاسم، الهاتف، الولاية والمنتج تلقائيًا.</p>
+        <textarea class="textarea" id="raw" style="min-height:130px" placeholder="مثال: سلام، اسمي أمين بلقاسم من باب الوادي، نريد نتفليكس 3 أشهر، هاتفي 0550112233"></textarea>
+        <button class="btn btn-sm btn-primary mt8" id="extract">تحليل النص</button>
+        <form id="of" class="mt16 hide">
+          <div class="grid g2">
+            <div class="field"><label class="label">الاسم</label><input class="input" name="name"></div>
+            <div class="field"><label class="label">الهاتف</label><input class="input" name="phone" dir="ltr"></div>
+          </div>
+          <div class="grid g3">
+            <div class="field"><label class="label">الولاية</label><input class="input" name="wilaya"></div>
+            <div class="field"><label class="label">المنتج</label>
+              <select class="select" name="product_id">${products.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+            <div class="field"><label class="label">الكمية</label><input class="input" name="qty" type="number" min="1" value="1"></div>
+          </div>
+        </form>`,
+      footer: `<button class="btn btn-primary" id="createOrder">إنشاء الطلب</button><button class="btn btn-ghost" id="no">إلغاء</button>`,
+      onMount(root, close) {
+        root.querySelector('#no').onclick = close;
+        const form = root.querySelector('#of');
+        root.querySelector('#extract').onclick = () => {
+          const res = Data.chat.parse(root.querySelector('#raw').value);
+          form.classList.remove('hide');
+          form.name.value = res.name || '';
+          form.phone.value = res.phone || '';
+          form.wilaya.value = res.wilaya || '';
+          form.qty.value = res.qty || 1;
+          if (res.product_id) form.product_id.value = res.product_id;
+          toast('تم تحليل النص — راجع البيانات');
+        };
+        root.querySelector('#createOrder').onclick = () => {
+          if (form.classList.contains('hide')) return toast('حلّل النص أولًا', 'err');
+          const name = form.name.value.trim(), phone = form.phone.value.trim();
+          if (!name || !/^0[5-7]\d{8}$/.test(phone)) return toast('اسم أو هاتف غير صحيح', 'err');
+          const pid = form.product_id.value;
+          const plan = Data.plans.forProduct(pid, true)[0];
+          if (!plan) return toast('لا باقة لهذا المنتج', 'err');
+          const r = Data.orders.create({
+            name, phone, wilaya: form.wilaya.value || 'الجزائر', commune: '', address: '', note: 'من محادثة',
+            items: [{ product_id: pid, plan_id: plan.id, qty: +form.qty.value || 1 }],
+            payment_method: 'ccp',
+          });
+          if (!r.ok) return toast(r.error, 'err');
+          toast('أُنشئ الطلب ' + r.order.no);
+          close(); location.href = 'order.html?id=' + encodeURIComponent(r.order.id);
+        };
+      },
+    });
+  }
+
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>إتمام الطلب | ضمانة</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ضمانة">
+  <meta property="og:locale" content="ar_DZ">
+  <meta property="og:title" content="إتمام الطلب | ضمانة">
+  <meta property="og:description" content="اشتراكاتك الرقمية… بضمانة — تسليم فوري وضمان كامل في الجزائر.">
+  <meta property="og:image" content="https://damane.store/assets/img/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="إتمام الطلب | ضمانة">
+  <meta name="twitter:image" content="https://damane.store/assets/img/og.png">
+</head>
+<body>
+<main class="container mt24">
+  <div class="steps mb16">
+    <div class="step on"><span class="n">1</span> السلة</div>
+    <div class="step on"><span class="n">2</span> البيانات والدفع</div>
+    <div class="step"><span class="n">3</span> استلام الاشتراك</div>
+  </div>
+  <h1 style="font-size:23px" class="mb16">إتمام الطلب</h1>
+  <div id="page"></div>
+</main>
+
+<script type="module">
+  import { Data, Cart } from './assets/js/store.js';
+  import { $, esc, money, toast, copy } from './assets/js/ui.js';
+  import { mountChrome } from './assets/js/site.js';
+  import { CONFIG } from './assets/js/config.js';
+  import { Cloud, isCloud } from './assets/js/cloud.js';
+
+  mountChrome('');
+
+  const items = Cart.detailed();
+  if (!items.length) { location.replace('cart.html'); throw new Error('cart empty'); }
+
+  let proof = '';
+  let pay = 'ccp';
+  let couponCode = '';
+  let quote = Data.orders.quote(Cart.read(), { payment_method: pay });
+
+  $('#page').innerHTML = `
+  <form id="f" class="grid" style="grid-template-columns:1.35fr .85fr;gap:18px;align-items:start">
+    <div class="col" style="gap:16px">
+      <div class="card">
+        <h3 class="mb16">بياناتك</h3>
+        <div class="grid g2">
+          <div class="field"><label class="label">الاسم الكامل <span class="req">*</span></label>
+            <input class="input" name="name" placeholder="مثال: أمين بلقاسم" required></div>
+          <div class="field"><label class="label">رقم الهاتف <span class="req">*</span></label>
+            <input class="input" name="phone" inputmode="tel" placeholder="05xxxxxxxx" required></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label class="label">الولاية <span class="req">*</span></label>
+            <select class="select" name="wilaya" required>
+              <option value="">اختر الولاية…</option>
+              ${CONFIG.wilayas.map(w => `<option>${esc(w)}</option>`).join('')}
+            </select></div>
+          <div class="field"><label class="label">البلدية</label>
+            <input class="input" name="commune" placeholder="مثال: باب الوادي"></div>
+        </div>
+        <div class="field"><label class="label">البريد الإلكتروني / ملاحظة</label>
+          <input class="input" name="note" placeholder="إن كان لديك بريد لإرسال البيانات عليه (اختياري)"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="mb16">طريقة الدفع</h3>
+        <div class="col" id="pays" style="gap:8px">
+          <label class="radio-card sel" data-pay="ccp">
+            <input type="radio" name="pay" value="ccp" checked>
+            <div><b>CCP / بريد الجزائر</b><span>حوالة بريدية إلى حسابنا البريدي — مراجعة سريعة</span></div>
+          </label>
+          <label class="radio-card" data-pay="baridimob">
+            <input type="radio" name="pay" value="baridimob">
+            <div><b>Baridimob</b><span>تحويل عبر تطبيق بريدي موب</span></div>
+          </label>
+          <label class="radio-card" data-pay="card">
+            <input type="radio" name="pay" value="card">
+            <div><b>بطاقة CIB / الذهبية</b><span>دفع إلكتروني آمن (SATIM)</span></div>
+          </label>
+          <label class="radio-card" data-pay="usdt">
+            <input type="radio" name="pay" value="usdt">
+            <div><b>USDT</b><span>عملة رقمية — تأكيد يدوي سريع</span></div>
+          </label>
+        </div>
+
+        <div class="card card-flat mt16" id="payInfo"></div>
+
+        <div class="field mt16">
+          <label class="label">صورة إيصال الدفع</label>
+          <input class="input" type="file" accept="image/*" id="proof">
+          <span class="hint">ارفع صورة واضحة للإيصال. يمكنك إرسالها لاحقًا عبر واتساب.</span>
+          <div id="proofPrev" class="mt8"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="position:sticky;top:80px">
+      <h3 class="mb16">ملخص الطلب</h3>
+      <div class="col" style="gap:9px" id="sumItems">
+        ${items.map(i => `<div class="row-between small"><span>${esc(i.product.name)} <span class="muted tiny">× ${i.qty}</span></span><b class="nowrap">${money(i.line)}</b></div>`).join('')}
+      </div>
+      <div class="divider"></div>
+      <div class="row-between small mb8"><span class="muted">المجموع</span><b id="sSub">${money(quote.subtotal)}</b></div>
+      <div class="row-between small mb8"><span class="muted">الخصم</span><b id="sDisc" style="color:var(--brand2)">${quote.discount ? '− ' + money(quote.discount) : '0 دج'}</b></div>
+      <div class="row-between"><b>الإجمالي</b><b class="price" style="font-size:20px" id="sTotal">${money(quote.total)}</b></div>
+
+      <div class="row mt16" style="gap:6px">
+        <input class="input" id="coupon" placeholder="كود الخصم" style="flex:1">
+        <button type="button" class="btn btn-sm" id="applyCoupon">تطبيق</button>
+      </div>
+      <div class="tiny muted mt8" id="couponMsg"></div>
+
+      <button class="btn btn-primary btn-block mt16" id="submit">تأكيد الطلب</button>
+      <p class="hint center mt8">بالضغط أنت توافق على سياسة الضمان والاستخدام.</p>
+    </div>
+  </form>`;
+
+  const info = {
+    ccp: () => `<b class="small">بيانات الحساب البريدي (CCP)</b>
+      <div class="code-box mt8">${esc(Data.settings.ccp)}</div>
+      <div class="row mt8"><span class="hint">المبلغ: <b>${money(quote.total)}</b></span>
+      <button type="button" class="btn btn-xs" data-copy="${esc(Data.settings.ccp)}">نسخ</button></div>`,
+    baridimob: () => `<b class="small">حساب Baridimob</b>
+      <div class="code-box mt8">${esc(Data.settings.baridimob)}</div>
+      <div class="row mt8"><span class="hint">المبلغ: <b>${money(quote.total)}</b></span>
+      <button type="button" class="btn btn-xs" data-copy="${esc(Data.settings.baridimob)}">نسخ</button></div>`,
+    usdt: () => `<b class="small">محفظة USDT (TRC20)</b>
+      <div class="code-box mt8">${esc(Data.settings.usdt)}</div>
+      <div class="row mt8"><button type="button" class="btn btn-xs" data-copy="${esc(Data.settings.usdt)}">نسخ العنوان</button></div>`,
+    card: () => `<b class="small">الدفع بالبطاقة</b>
+      <p class="hint mt8">سنرسل لك رابط دفع آمن (SATIM) عبر واتساب بعد تأكيد الطلب.</p>`,
+  };
+  const renderInfo = () => { $('#payInfo').innerHTML = (info[pay] || info.ccp)(); };
+
+  function refresh() {
+    quote = Data.orders.quote(Cart.read(), { payment_method: pay, coupon: couponCode });
+    $('#sSub').textContent = money(quote.subtotal);
+    $('#sDisc').textContent = quote.discount ? '− ' + money(quote.discount) : '0 دج';
+    $('#sTotal').textContent = money(quote.total);
+    renderInfo();
+  }
+
+  $('#pays').addEventListener('click', e => {
+    const card = e.target.closest('[data-pay]'); if (!card) return;
+    pay = card.dataset.pay;
+    document.querySelectorAll('[data-pay]').forEach(c => c.classList.toggle('sel', c === card));
+    refresh();
+  });
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-copy]');
+    if (b) copy(b.dataset.copy, 'تم النسخ ✓');
+  });
+
+  $('#applyCoupon').onclick = () => {
+    couponCode = $('#coupon').value.trim();
+    const found = Data.coupons.find(couponCode);
+    if (!couponCode) { $('#couponMsg').textContent = ''; refresh(); return; }
+    if (!found) { $('#couponMsg').innerHTML = '<span style="color:#fca5a5">كود غير صحيح أو منتهي.</span>'; return; }
+    refresh();
+    if (quote.discount) $('#couponMsg').innerHTML = `<span style="color:#6ee7b7">✓ تم تطبيق ${esc(found.code)} (−${money(quote.discount)})</span>`;
+    else $('#couponMsg').innerHTML = `<span style="color:#fcd34d">الحد الأدنى لهذا الكود ${money(found.min_total)}</span>`;
+  };
+
+  /* ضغط صورة الإيصال */
+  $('#proof').onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      proof = await compress(file);
+      $('#proofPrev').innerHTML = `<img src="${proof}" style="max-height:130px;border-radius:10px;border:1px solid var(--line2)">`;
+      toast('تم إرفاق الإيصال ✓');
+    } catch { toast('تعذّر قراءة الصورة', 'err'); }
+  };
+  function compress(file, max = 900, q = 0.62) {
+    return new Promise((res, rej) => {
+      const img = new Image(); const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const r = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = img.width * r; c.height = img.height * r;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', q));
+      };
+      img.onerror = rej; img.src = url;
+    });
+  }
+
+  $('#f').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const name = String(fd.get('name') || '').trim();
+    const phone = String(fd.get('phone') || '').replace(/\s/g, '');
+    const wilaya = String(fd.get('wilaya') || '');
+    if (name.length < 3) return toast('اكتب اسمك الكامل', 'err');
+    if (!/^0[5-7]\d{8}$/.test(phone)) return toast('رقم الهاتف غير صحيح (مثال: 0550112233)', 'err');
+    if (!wilaya) return toast('اختر الولاية', 'err');
+    if (!proof && pay !== 'card') toast('لم تُرفق الإيصال — يمكنك إرساله لاحقًا', 'warn');
+
+    const res = Data.orders.create({
+      name, phone, wilaya,
+      commune: String(fd.get('commune') || ''),
+      address: '',
+      note: String(fd.get('note') || ''),
+      items: Cart.read(), payment_method: pay, coupon: couponCode, proof,
+    });
+    if (!res.ok) return toast(res.error || 'تعذّر إنشاء الطلب', 'err');
+    Cart.clear();
+
+    /* في الوضع السحابي: ندفع نسخة إلى Supabase (لا يوقف الطلب إن فشل) */
+    if (isCloud()) {
+      toast('جارٍ تسجيل الطلب في الخادم…');
+      try {
+        const r = await Cloud.pushOrder({ ...res.order, proof, coupon: couponCode }, quote.lines);
+        if (r.ok) Data.orders.update(res.order.id, { cloud_no: r.no || '', cloud_id: r.order_id || '' });
+      } catch { /* تجاهل: الطلب محفوظ محليًا */ }
+    }
+
+    location.href = 'order.html?no=' + encodeURIComponent(res.order.no);
+  };
+
+  refresh();
+</script>
+</body>
+</html>

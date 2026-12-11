@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>الطلبات السحابية | ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<div class="container mt24" id="app"></div>
+
+<script type="module">
+  import { $, esc, money, statusBadge, toast, timeAgo, dateAr, payLabel, modal } from '../assets/js/ui.js';
+  import { isCloud, CONFIG } from '../assets/js/config.js';
+  import { AdminAPI } from '../assets/js/cloud-admin.js';
+
+  const app = $('#app');
+
+  function shell(inner) {
+    app.innerHTML = `
+      <div class="row-between wrap mb16">
+        <a href="index.html" class="brand"><span class="logo">ض</span>
+          <span>${esc(CONFIG.brand.ar)}<small>CLOUD CONSOLE</small></span></a>
+        <div class="row">
+          <a class="btn btn-sm btn-ghost" href="index.html">← اللوحة المحلية</a>
+          <a class="btn btn-sm" href="../index.html" target="_blank">المتجر ↗</a>
+          <button class="btn btn-sm btn-ghost" id="cloudOut" style="display:none">خروج سحابي</button>
+        </div>
+      </div>
+      <div id="body">${inner}</div>`;
+    const out = $('#cloudOut');
+    if (AdminAPI.current()) {
+      out.style.display = 'inline-flex';
+      out.onclick = () => { AdminAPI.logout('cloud.html'); };
+    }
+  }
+
+  /* ---------- غير مُعد ---------- */
+  if (!isCloud()) {
+    shell(`<div class="card center" style="max-width:640px;margin:40px auto">
+      <div style="font-size:40px">☁️</div>
+      <h1 style="font-size:21px">الطلبات السحابية غير مُفعّلة</h1>
+      <p class="muted small mt8">هذه الصفحة تعرض الطلبات الواردة من عملائك عبر الإنترنت.
+        تحتاج فقط مشروع Supabase مجاني ومفتاحين.</p>
+      <div class="card card-flat mt16" style="text-align:right">
+        <b class="small">خطوات التفعيل</b>
+        <ol class="small muted" style="padding-inline-start:18px;line-height:1.9;margin-top:8px">
+          <li>أنشئ مشروعًا على <span dir="ltr">supabase.com</span></li>
+          <li>SQL Editor → الصق <span dir="ltr">sql/schema.sql</span> → Run</li>
+          <li>Authentication → Users → أضف بريدك وكلمة سر</li>
+          <li>Project Settings → API → انسخ <b>URL</b> و <b>anon key</b></li>
+          <li>الصقهما في <span dir="ltr">assets/js/config.js</span> ثم أعد تحميل هذه الصفحة</li>
+        </ol>
+      </div>
+      <div class="mt16 row" style="justify-content:center">
+        <a class="btn btn-primary" href="../README.md" target="_blank">دليل الإعداد</a>
+        <a class="btn btn-ghost" href="settings.html">الإعدادات</a>
+      </div>
+    </div>`);
+  }
+
+  async function boot() {
+  /* ---------- دخول سحابي ---------- */
+  const user = AdminAPI.current();
+  if (!user) {
+    shell(`<div style="max-width:420px;margin:40px auto">
+      <div class="card">
+        <h1 style="font-size:20px">دخول سحابي</h1>
+        <p class="muted small mb16">استعمل حساب Supabase (نفس البريد المُضاف في Authentication).</p>
+        <form id="clf">
+          <div class="field"><label class="label">البريد الإلكتروني</label>
+            <input class="input" name="email" type="email" dir="ltr" required></div>
+          <div class="field"><label class="label">كلمة السر</label>
+            <input class="input" name="pass" type="password" dir="ltr" required></div>
+          <div class="err mb8" id="cerr"></div>
+          <button class="btn btn-primary btn-block" type="submit">دخول</button>
+        </form>
+        <p class="hint mt16">🔒 التواصل مباشر مع Supabase عبر HTTPS. لا تُخزَّن كلمة السر في هذا الجهاز.</p>
+      </div>
+    </div>`);
+    $('#clf').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const btn = e.target.querySelector('button'); btn.disabled = true;
+      try {
+        await AdminAPI.login(fd.get('email'), fd.get('pass'));
+        location.reload();
+      } catch (err) {
+        $('#cerr').textContent = err.message || 'تعذّر الدخول';
+        btn.disabled = false;
+      }
+    };
+    return;
+  }
+
+  /* ---------- لوحة الطلبات السحابية ---------- */
+  shell(`<div class="card"><div class="empty">جارٍ تحميل الطلبات…</div></div>`);
+
+  let status = '';
+  let q = '';
+  let all = [];
+  const TABS = [['', 'الكل'], ['pending', 'بانتظار الدفع'], ['paid', 'مدفوع'], ['awaiting_stock', 'بانتظار التزويد'], ['delivered', 'مُسلَّم'], ['cancelled', 'ملغي']];
+
+  async function load() {
+    try {
+      all = await AdminAPI.orders({});
+      render();
+    } catch (e) {
+      $('#body').innerHTML = `<div class="card"><b>تعذّر تحميل الطلبات</b>
+        <p class="small muted mt8">${esc(e.message)}</p>
+        <p class="hint mt8">تأكد من تنفيذ sql/schema.sql وأن حسابك مضاف في جدول profiles بدور owner.</p>
+        <button class="btn btn-sm mt16" id="retry">إعادة المحاولة</button></div>`;
+      $('#retry').onclick = load;
+    }
+  }
+
+  function render() {
+    const list = all.filter((o) => (!status || o.status === status) &&
+      (!q || (o.no + ' ' + o.name + ' ' + o.phone).toLowerCase().includes(q.toLowerCase())));
+    const revenue = all.filter((o) => ['paid', 'delivered'].includes(o.status)).reduce((s, o) => s + o.total, 0);
+    const today = all.filter((o) => new Date(o.created_at).toDateString() === new Date().toDateString()).length;
+
+    $('#body').innerHTML = `
+      <div class="row-between wrap mb16">
+        <div>
+          <h1 style="font-size:20px">الطلبات القادمة من المتجر</h1>
+          <p class="muted small">مرحبًا ${esc(user.full_name || user.id)} · ${all.length} طلب في السحابة</p>
+        </div>
+        <div class="row">
+          <input class="input" id="cq" placeholder="رقم، اسم، هاتف…" value="${esc(q)}" style="width:190px">
+          <button class="btn btn-primary btn-sm" id="refresh">تحديث ⟳</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid mb16">
+        <div class="kpi"><div class="k-label">الإيرادات المحققة</div><div class="k-val">${money(revenue)}</div>
+          <div class="k-sub">مدفوع + مُسلَّم</div></div>
+        <div class="kpi blue"><div class="k-label">كل الطلبات</div><div class="k-val">${all.length}</div>
+          <div class="k-sub">${today} اليوم</div></div>
+        <div class="kpi amber"><div class="k-label">بانتظار الدفع</div><div class="k-val">${all.filter(o => o.status === 'pending').length}</div>
+          <div class="k-sub">راجع الإيصالات</div></div>
+        <div class="kpi"><div class="k-label">مُسلَّم</div><div class="k-val">${all.filter(o => o.status === 'delivered').length}</div>
+          <div class="k-sub">${all.filter(o => o.status === 'awaiting_stock').length} بانتظار مخزون</div></div>
+      </div>
+
+      <div class="tabs mb16">
+        ${TABS.map(([k, l]) => `<button class="pill ${status === k ? 'active' : ''}" data-s="${k}">${l}
+          <span class="tiny">${k ? all.filter(o => o.status === k).length : all.length}</span></button>`).join('')}
+      </div>
+
+      <div class="card" style="padding:8px">
+        <div class="table-wrap" style="border:0">
+          <table>
+            <thead><tr><th>الطلب</th><th>العميل</th><th>المنتجات</th><th>المبلغ</th><th>الدفع</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+              ${list.map(o => `<tr>
+                <td><b style="color:var(--brand2)">${esc(o.no)}</b><div class="tiny muted">${timeAgo(o.created_at)}</div></td>
+                <td><b class="small">${esc(o.name)}</b><div class="tiny muted" dir="ltr">${esc(o.phone)}</div><div class="tiny muted">${esc(o.wilaya || '')}</div></td>
+                <td class="small">${esc((o.items || []).map(i => i.name).join(' + '))}
+                  <div class="tiny muted">${esc((o.items || []).map(i => i.plan_label).join(' · '))}</div></td>
+                <td class="nowrap"><b>${money(o.total)}</b></td>
+                <td class="tiny">${payLabel(o.payment_method)}${o.proof ? '<div><span class="badge badge-green" style="font-size:9.5px">إيصال ✓</span></div>' : ''}</td>
+                <td>${statusBadge(o.status)}</td>
+                <td class="t-actions">
+                  ${o.status === 'pending' ? `<button class="btn btn-xs btn-primary" data-pay="${o.id}">تأكيد الدفع</button>` : ''}
+                  ${['paid', 'awaiting_stock'].includes(o.status) ? `<button class="btn btn-xs btn-primary" data-deliver="${o.id}">تسليم</button>` : ''}
+                  <button class="btn btn-xs" data-open="${o.id}">فتح</button>
+                </td>
+              </tr>`).join('') || '<tr><td colspan="7"><div class="empty">لا طلبات في هذا التصنيف</div></td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    $('#refresh').onclick = load;
+    $('#cq').oninput = (e) => { q = e.target.value; render(); };
+    document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { status = b.dataset.s; render(); });
+
+    document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openOrder(b.dataset.open));
+    document.querySelectorAll('[data-pay]').forEach(b => b.onclick = async () => {
+      if (!confirm('تأكيد استلام الدفع لهذا الطلب؟')) return;
+      try { await AdminAPI.setOrderStatus(b.dataset.pay, 'paid', 'تم تأكيد الدفع'); toast('تم تأكيد الدفع ✓'); load(); }
+      catch (e) { toast(e.message, 'err'); }
+    });
+    document.querySelectorAll('[data-deliver]').forEach(b => b.onclick = async () => {
+      try {
+        const r = await AdminAPI.deliverOrder(b.dataset.deliver);
+        if (r && r.ok) toast('تم التسليم التلقائي ✓');
+        else toast((r && r.error) || 'تعذّر التسليم — تحقق من المخزون', 'err');
+        load();
+      } catch (e) { toast(e.message, 'err'); }
+    });
+  }
+
+  function openOrder(id) {
+    const o = all.find(x => x.id === id);
+    if (!o) return;
+    const items = o.items || [];
+    modal({
+      wide: true,
+      title: 'الطلب ' + o.no,
+      body: `
+        <div class="row-between wrap mb16">
+          <div><b>${esc(o.name)}</b>
+            <div class="tiny muted" dir="ltr">${esc(o.phone)}</div>
+            <div class="tiny muted">${esc(o.wilaya || '')} ${esc(o.commune || '')}</div></div>
+          <div class="center">${statusBadge(o.status)}<div class="tiny muted mt8">${dateAr(o.created_at)}</div></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>المنتج</th><th>الباقة</th><th>الكمية</th><th>السعر</th></tr></thead>
+            <tbody>${items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.plan_label)}</td><td>${i.qty}</td>
+              <td class="nowrap">${money(Number(i.price) * i.qty)}</td></tr>`).join('')}</tbody>
+          </table>
+        </div>
+        <div class="mt16">
+          <div class="row-between small mb8"><span class="muted">المجموع</span><b>${money(o.subtotal)}</b></div>
+          ${o.discount ? `<div class="row-between small mb8"><span class="muted">الخصم</span><b style="color:var(--brand2)">− ${money(o.discount)}</b></div>` : ''}
+          <div class="row-between"><b>الإجمالي</b><b class="price">${money(o.total)}</b></div>
+        </div>
+        ${o.proof ? `<div class="mt16"><b class="small">إيصال الدفع</b>
+          <img src="${esc(o.proof)}" style="max-height:280px;border-radius:12px;border:1px solid var(--line2);display:block;margin-top:8px">` : ''}
+        ${o.delivery && o.delivery.length ? `<div class="card card-flat mt16">
+            <b class="small">🔑 البيانات المُسلَّمة</b>
+            ${o.delivery.map(d => `<div class="mt8"><b class="tiny">${esc(d.name)} — ${esc(d.plan)}</b>
+              ${(d.creds || []).map(c => `<div class="code-box mt8" style="font-size:11px">${esc(c.email)} : ${esc(c.password)}</div>`).join('')}
+            </div>`).join('')}
+          </div>` : ''}
+        <div class="row mt16">
+          <a class="btn btn-sm" target="_blank" rel="noopener"
+             href="https://wa.me/213${esc(String(o.phone).replace(/^0/, ''))}?text=${encodeURIComponent('مرحبًا ' + o.name + '، بخصوص طلبك ' + o.no + ' من ضمانة…')}">واتساب</a>
+          ${o.status === 'pending' ? `<button class="btn btn-sm btn-primary" id="mpay">تأكيد الدفع</button>` : ''}
+          ${['paid', 'awaiting_stock'].includes(o.status) ? `<button class="btn btn-sm btn-primary" id="mdeliver">تسليم تلقائي</button>` : ''}
+        </div>`,
+      footer: `<button class="btn btn-ghost" id="mclose">إغلاق</button>`,
+      onMount(root, close) {
+        root.querySelector('#mclose').onclick = close;
+        const mp = root.querySelector('#mpay');
+        if (mp) mp.onclick = async () => {
+          try { await AdminAPI.setOrderStatus(o.id, 'paid', 'تم تأكيد الدفع'); close(); toast('تم تأكيد الدفع'); load(); }
+          catch (e) { toast(e.message, 'err'); }
+        };
+        const md = root.querySelector('#mdeliver');
+        if (md) md.onclick = async () => {
+          try {
+            const r = await AdminAPI.deliverOrder(o.id);
+            close(); toast(r && r.ok ? 'تم التسليم ✓' : ((r && r.error) || 'تعذّر التسليم'), r && r.ok ? 'ok' : 'err'); load();
+          } catch (e) { toast(e.message, 'err'); }
+        };
+      },
+    });
+  }
+
+  load();
+  }
+
+  if (isCloud()) boot();
+</script>
+</body>
+</html>

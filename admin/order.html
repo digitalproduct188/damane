@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تفاصيل الطلب | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, money, statusBadge, dateAr, param, payLabel, toast, confirmDlg, copy, modal } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+
+  const ctx = mountAdmin({ active: 'orders', title: 'تفاصيل الطلب', page: 'orders' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  const id = param('id');
+  const o = Data.orders.get(id);
+
+  if (!o) {
+    view.innerHTML = `<div class="card empty"><div class="big">🔍</div><b>الطلب غير موجود</b>
+      <div class="mt16"><a class="btn btn-primary" href="orders.html">رجوع للطلبات</a></div></div>`;
+  } else {
+    function render() {
+      const items = Data.orders.items(o.id);
+      const cust = Data.customers.get(o.customer_id);
+      view.innerHTML = `
+        <div class="row-between wrap mb16">
+          <div class="row">
+            <a class="btn btn-sm btn-ghost" href="orders.html">→ رجوع</a>
+            <div><h2 style="font-size:18px">${esc(o.no)} ${statusBadge(o.status)}</h2>
+              <p class="muted small">${dateAr(o.created_at)} · ${payLabel(o.payment_method)}</p></div>
+          </div>
+          <div class="row wrap">
+            ${o.status === 'pending' ? `<button class="btn btn-primary btn-sm" id="confirmPay">تأكيد الدفع + تسليم</button>` : ''}
+            ${o.status === 'paid' ? `<button class="btn btn-primary btn-sm" id="deliver">تسليم البيانات</button>` : ''}
+            ${o.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" id="cancel">إلغاء الطلب</button>` : ''}
+            <button class="btn btn-sm" id="wa">واتساب</button>
+            <button class="btn btn-sm" id="del">حذف</button>
+          </div>
+        </div>
+
+        <div class="grid" style="grid-template-columns:1.45fr .9fr;gap:16px;align-items:start" id="og">
+          <div class="col" style="gap:16px">
+            <div class="card">
+              <div class="card-h"><h3>المنتجات</h3><b>${money(o.total)}</b></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>المنتج</th><th>الباقة</th><th>الكمية</th><th>السعر</th></tr></thead>
+                  <tbody>${items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.plan_label)}</td><td>${i.qty}</td><td class="nowrap">${money(i.price * i.qty)}</td></tr>`).join('')}</tbody>
+                </table>
+              </div>
+              <div class="mt16">
+                <div class="row-between small mb8"><span class="muted">المجموع</span><b>${money(o.subtotal)}</b></div>
+                ${o.discount ? `<div class="row-between small mb8"><span class="muted">خصم ${esc(o.coupon || '')}</span><b style="color:var(--brand2)">− ${money(o.discount)}</b></div>` : ''}
+                <div class="row-between"><b>الإجمالي</b><b class="price">${money(o.total)}</b></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><h3>إثبات الدفع</h3>
+                ${o.proof ? '<span class="badge badge-green">مرفق</span>' : '<span class="badge badge-amber">غير مرفق</span>'}</div>
+              ${o.proof ? `<img src="${o.proof}" style="max-height:320px;border-radius:12px;border:1px solid var(--line2);cursor:zoom-in" id="proofImg">`
+                : `<p class="muted small">لم يرفع العميل إيصالًا. تواصل معه عبر واتساب.</p>`}
+            </div>
+
+            ${o.delivery && o.delivery.length ? `
+            <div class="card" style="border-color:rgba(52,211,153,.4)">
+              <div class="card-h"><h3>🔑 البيانات المُسلَّمة</h3><span class="badge badge-green">${o.delivery.reduce((s, d) => s + d.creds.length, 0)} حساب</span></div>
+              ${o.delivery.map(d => `
+                <div class="card card-flat mb8">
+                  <b class="small">${esc(d.name)} — ${esc(d.plan)}</b>
+                  ${d.creds.map(c => `<div class="row mt8" style="gap:6px">
+                    <div class="code-box" style="flex:1">${esc(c.email)} : ${esc(c.password)}</div>
+                    <button class="btn btn-xs" data-copy="${esc(c.email + ' | ' + c.password)}">نسخ</button></div>`).join('')}
+                </div>`).join('')}
+            </div>` : ''}
+          </div>
+
+          <div class="col" style="gap:16px">
+            <div class="card">
+              <div class="card-h"><h3>العميل</h3><a class="btn btn-xs" href="customer.html?id=${encodeURIComponent(o.customer_id)}">ملف CRM</a></div>
+              <div class="row mb8"><span class="avatar">${esc(o.name.slice(0, 2))}</span>
+                <div><b class="small">${esc(o.name)}</b><div class="tiny muted" dir="ltr">${esc(o.phone)}</div></div></div>
+              <div class="row-between small mb8"><span class="muted">الولاية</span><b>${esc(o.wilaya)}</b></div>
+              <div class="row-between small mb8"><span class="muted">البلدية</span><b>${esc(o.commune || '—')}</b></div>
+              ${cust ? `<div class="row-between small mb8"><span class="muted">عدد الطلبات</span><b>${cust.count}</b></div>
+              <div class="row-between small"><span class="muted">إجمالي الشراء</span><b>${money(cust.total)}</b></div>` : ''}
+              ${o.note ? `<div class="divider"></div><div class="tiny muted">ملاحظة العميل:</div><p class="small">${esc(o.note)}</p>` : ''}
+            </div>
+
+            <div class="card">
+              <div class="card-h"><h3>سجل الحالة</h3></div>
+              <div class="timeline">
+                ${(o.timeline || []).slice().reverse().map(t => `<div class="tl-item"><span class="tl-dot"></span>
+                  <div class="tl-body"><b class="small">${esc(t.note || t.status)}</b><p>${dateAr(t.at)}</p></div></div>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>`;
+
+      if (window.innerWidth < 900) $('#og').style.gridTemplateColumns = '1fr';
+
+      view.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(b.dataset.copy, 'تم النسخ ✓'));
+      const pi = $('#proofImg');
+      if (pi) pi.onclick = () => modal({ wide: true, title: 'إيصال الدفع', body: `<img src="${o.proof}" style="width:100%;border-radius:12px">` });
+
+      const cp = $('#confirmPay');
+      if (cp) cp.onclick = () => {
+        const r = Data.orders.confirmPayment(o.id);
+        if (r.ok) toast(r.delivered ? 'تم الدفع والتسليم التلقائي ✓' : 'تم تأكيد الدفع');
+        else toast(r.error || 'تعذّر', 'err');
+        Object.assign(o, Data.orders.get(o.id)); render();
+      };
+      const dv = $('#deliver');
+      if (dv) dv.onclick = () => {
+        const r = Data.orders.deliver(o.id);
+        toast(r.ok ? 'تم التسليم ✓' : (r.error || 'تعذّر'), r.ok ? 'ok' : 'err');
+        Object.assign(o, Data.orders.get(o.id)); render();
+      };
+      $('#cancel').onclick = async () => {
+        if (await confirmDlg('إلغاء هذا الطلب؟ سيُرجَع المخزون المحجوز إن وُجد.')) {
+          Data.orders.setStatus(o.id, 'cancelled', 'أُلغي من لوحة التحكم');
+          Object.assign(o, Data.orders.get(o.id)); render();
+        }
+      };
+      $('#del').onclick = async () => {
+        if (await confirmDlg('حذف الطلب نهائيًا؟')) { Data.orders.remove(o.id); location.href = 'orders.html'; }
+      };
+      $('#wa').onclick = () => {
+        const msg = encodeURIComponent(`مرحبًا ${o.name}، بخصوص طلبك ${o.no} من ضمانة…`);
+        window.open('https://wa.me/213' + o.phone.replace(/^0/, '') + '?text=' + msg, '_blank');
+      };
+    }
+    render();
+  }
+</script>
+</body>
+</html>

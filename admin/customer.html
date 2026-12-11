@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ملف العميل | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, money, statusBadge, dateAr, timeAgo, param, toast, initials, confirmDlg } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+
+  const ctx = mountAdmin({ active: 'crm', title: 'ملف العميل', page: 'crm' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  const c = Data.customers.get(param('id'));
+  if (!c) {
+    view.innerHTML = `<div class="card empty"><div class="big">🔍</div><b>العميل غير موجود</b>
+      <div class="mt16"><a class="btn btn-primary" href="crm.html">رجوع</a></div></div>`;
+  } else {
+    function render() {
+      const orders = Data.orders.byPhone(c.phone);
+      view.innerHTML = `
+        <div class="row-between wrap mb16">
+          <div class="row">
+            <a class="btn btn-sm btn-ghost" href="crm.html">→ رجوع</a>
+            <div class="row">
+              <div class="avatar-lg">${esc(initials(c.name))}</div>
+              <div><h2 style="font-size:19px">${esc(c.name)}</h2>
+                <p class="small muted" dir="ltr">${esc(c.phone)} · ${esc(c.wilaya)}</p></div>
+            </div>
+          </div>
+          <div class="row">
+            <a class="btn btn-sm" target="_blank" rel="noopener" href="https://wa.me/213${esc(c.phone.replace(/^0/, ''))}">واتساب</a>
+            <button class="btn btn-sm btn-danger" id="del">حذف</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid mb16">
+          <div class="kpi"><div class="k-label">عدد الطلبات</div><div class="k-val">${c.count}</div><div class="k-sub">${orders.filter(o => o.status === 'delivered').length} مُسلَّم</div></div>
+          <div class="kpi"><div class="k-label">إجمالي الشراء</div><div class="k-val">${money(c.total)}</div><div class="k-sub">القيمة الإجمالية</div></div>
+          <div class="kpi blue"><div class="k-label">متوسط الطلب</div><div class="k-val">${money(c.avg)}</div></div>
+          <div class="kpi amber"><div class="k-label">آخر طلب</div><div class="k-val" style="font-size:15px">${c.last ? timeAgo(c.last) : '—'}</div>
+            <div class="k-sub">مسجّل منذ ${dateAr(c.created_at, false)}</div></div>
+        </div>
+
+        <div class="grid" style="grid-template-columns:1.4fr .9fr;gap:16px;align-items:start" id="cg">
+          <div class="col" style="gap:16px">
+            <div class="card">
+              <div class="card-h"><h3>طلبات العميل</h3><button class="btn btn-xs btn-primary" id="addOrder">+ طلب</button></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>الطلب</th><th>المنتجات</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead>
+                  <tbody>
+                    ${orders.map(o => `<tr>
+                      <td><b style="color:var(--brand2)">${esc(o.no)}</b><div class="tiny muted">${dateAr(o.created_at, false)}</div></td>
+                      <td class="small">${esc(Data.orders.items(o.id).map(i => i.name).join(' + '))}</td>
+                      <td class="nowrap">${money(o.total)}</td>
+                      <td>${statusBadge(o.status)}</td>
+                      <td class="t-actions"><a class="btn btn-xs" href="order.html?id=${encodeURIComponent(o.id)}">فتح</a></td>
+                    </tr>`).join('') || '<tr><td colspan="5"><div class="empty">لا طلبات</div></td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><h3>ملاحظات المتابعة</h3></div>
+              <div class="row mb16" style="gap:6px">
+                <input class="input" id="note" placeholder="أضف ملاحظة (مكالمة، متابعة، شكوى…)">
+                <button class="btn btn-sm btn-primary" id="addNote">إضافة</button>
+              </div>
+              <div class="timeline">
+                ${(c.notes || []).slice().reverse().map(n => `<div class="tl-item"><span class="tl-dot"></span>
+                  <div class="tl-body"><b class="small">${esc(n.text)}</b><p>${esc(n.actor)} · ${dateAr(n.at)}</p></div></div>`).join('')
+                  || '<p class="muted small">لا ملاحظات بعد.</p>'}
+              </div>
+            </div>
+          </div>
+
+          <div class="col" style="gap:16px">
+            <div class="card">
+              <div class="card-h"><h3>الوسوم</h3></div>
+              <div class="row wrap mb8" id="tags">
+                ${(c.tags || []).map(t => `<span class="badge badge-gold">${esc(t)} <button style="background:none;border:0;color:inherit;cursor:pointer" data-rmtag="${esc(t)}">×</button></span>`).join('') || '<span class="tiny muted">لا وسوم</span>'}
+              </div>
+              <div class="row" style="gap:6px">
+                <input class="input" id="tag" placeholder="VIP، جملة، مشكل…">
+                <button class="btn btn-sm" id="addTag">إضافة</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><h3>الاشتراكات المُسلَّمة</h3></div>
+              ${orders.filter(o => o.delivery && o.delivery.length).map(o => o.delivery.map(d => `
+                <div class="card card-flat mb8" style="padding:10px">
+                  <b class="small">${esc(d.name)}</b>
+                  <div class="tiny muted">${esc(d.plan)} · ${esc(o.no)}</div>
+                  ${d.creds.map(x => `<div class="code-box mt8" style="font-size:11px">${esc(x.email)} : ${esc(x.password)}</div>`).join('')}
+                </div>`).join('')).join('') || '<p class="muted small">لا اشتراكات بعد.</p>'}
+            </div>
+
+            <div class="card">
+              <div class="card-h"><h3>بيانات</h3></div>
+              <div class="row-between small mb8"><span class="muted">البلدية</span><b>${esc(c.commune || '—')}</b></div>
+              <div class="row-between small mb8"><span class="muted">العنوان</span><b>${esc(c.address || '—')}</b></div>
+              <div class="row-between small"><span class="muted">أول طلب</span><b>${dateAr(c.created_at, false)}</b></div>
+            </div>
+          </div>
+        </div>`;
+
+      if (window.innerWidth < 900) $('#cg').style.gridTemplateColumns = '1fr';
+
+      $('#addNote').onclick = () => {
+        const v = $('#note').value.trim(); if (!v) return;
+        Data.customers.addNote(c.id, v, ctx.user.name); $('#note').value = '';
+        Object.assign(c, Data.customers.get(c.id)); render();
+      };
+      $('#addTag').onclick = () => {
+        const v = $('#tag').value.trim(); if (!v) return;
+        Data.customers.update(c.id, { tags: [...new Set([...(c.tags || []), v])] });
+        Object.assign(c, Data.customers.get(c.id)); render();
+      };
+      view.querySelectorAll('[data-rmtag]').forEach(b => b.onclick = () => {
+        Data.customers.update(c.id, { tags: (c.tags || []).filter(t => t !== b.dataset.rmtag) });
+        Object.assign(c, Data.customers.get(c.id)); render();
+      });
+      $('#del').onclick = async () => {
+        if (await confirmDlg('حذف العميل؟ (الطلبات تبقى)')) { Data.customers.remove(c.id); location.href = 'crm.html'; }
+      };
+      $('#addOrder').onclick = () => {
+        const products = Data.products.list({ activeOnly: true });
+        const pid = products[0].id;
+        const plan = Data.plans.forProduct(pid, true)[0];
+        const r = Data.orders.create({
+          name: c.name, phone: c.phone, wilaya: c.wilaya, commune: c.commune, address: c.address,
+          items: [{ product_id: pid, plan_id: plan.id, qty: 1 }], payment_method: 'ccp', note: 'أُنشئ من ملف العميل',
+        });
+        if (r.ok) { toast('أُنشئ الطلب ' + r.order.no); location.href = 'order.html?id=' + encodeURIComponent(r.order.id); }
+        else toast(r.error || 'خطأ', 'err');
+      };
+    }
+    render();
+  }
+</script>
+</body>
+</html>

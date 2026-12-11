@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>العملاء CRM | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, money, toast, initials, dateAr, timeAgo } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+
+  const ctx = mountAdmin({ active: 'crm', title: 'العملاء (CRM)', page: 'crm' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  let seg = 'all', q = '';
+  const SEGS = [['all', 'كل العملاء'], ['vip', 'VIP'], ['repeat', 'متكررون'], ['new', 'جدد'], ['inactive', 'غير نشطين']];
+
+  function render() {
+    const s = Data.customers.segments();
+    let list = s[seg] || [];
+    if (q) { const k = q.toLowerCase(); list = list.filter(c => (c.name + c.phone + c.wilaya).toLowerCase().includes(k)); }
+    const totalValue = s.all.reduce((a, c) => a + c.total, 0);
+    const avg = s.all.length ? Math.round(totalValue / s.all.length) : 0;
+
+    view.innerHTML = `
+      <div class="row-between wrap mb16">
+        <div><h2 style="font-size:18px">قاعدة العملاء</h2>
+          <p class="muted small">${s.all.length} عميل · ${money(totalValue)} قيمة إجمالية</p></div>
+        <input class="input" id="q" placeholder="بحث بالاسم أو الهاتف…" value="${esc(q)}" style="width:220px">
+      </div>
+
+      <div class="kpi-grid mb16">
+        <div class="kpi"><div class="k-label">إجمالي العملاء</div><div class="k-val">${s.all.length}</div><div class="k-sub">${s.new.length} جدد هذا الأسبوع</div></div>
+        <div class="kpi amber"><div class="k-label">VIP</div><div class="k-val">${s.vip.length}</div><div class="k-sub">أكثر من 5.000 دج</div></div>
+        <div class="kpi blue"><div class="k-label">معدل التكرار</div><div class="k-val">${s.all.length ? Math.round(s.repeat.length / s.all.length * 100) : 0}%</div><div class="k-sub">${s.repeat.length} عميل متكرر</div></div>
+        <div class="kpi"><div class="k-label">متوسط القيمة (LTV)</div><div class="k-val">${money(avg)}</div><div class="k-sub">لكل عميل</div></div>
+      </div>
+
+      <div class="tabs mb16">
+        ${SEGS.map(([k, l]) => `<button class="pill ${seg === k ? 'active' : ''}" data-s="${k}">${l}
+          <span class="tiny">${(s[k] || []).length}</span></button>`).join('')}
+      </div>
+
+      <div class="card" style="padding:8px">
+        <div class="table-wrap" style="border:0">
+          <table>
+            <thead><tr><th>العميل</th><th>الهاتف</th><th>الولاية</th><th>الطلبات</th><th>القيمة</th><th>آخر طلب</th><th>الوسوم</th><th></th></tr></thead>
+            <tbody>
+              ${list.map(c => `<tr>
+                <td><div class="row"><span class="avatar">${esc(initials(c.name))}</span>
+                  <div><b class="small">${esc(c.name)}</b><div class="tiny muted">${esc(c.commune || '')}</div></div></div></td>
+                <td class="tiny" dir="ltr" style="text-align:right">${esc(c.phone)}</td>
+                <td class="small">${esc(c.wilaya)}</td>
+                <td><b>${c.count}</b></td>
+                <td class="nowrap"><b>${money(c.total)}</b></td>
+                <td class="tiny muted">${c.last ? timeAgo(c.last) : '—'}</td>
+                <td>${(c.tags || []).map(t => `<span class="badge badge-gold tiny">${esc(t)}</span>`).join(' ') || '<span class="tiny muted">—</span>'}</td>
+                <td class="t-actions"><a class="btn btn-xs" href="customer.html?id=${encodeURIComponent(c.id)}">الملف</a></td>
+              </tr>`).join('') || '<tr><td colspan="8"><div class="empty">لا عملاء في هذه الشريحة</div></td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    $('#q').oninput = e => { q = e.target.value; render(); };
+    view.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { seg = b.dataset.s; render(); });
+  }
+  render();
+</script>
+</body>
+</html>

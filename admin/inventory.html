@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>المخزون الرقمي | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, toast, modal, confirmDlg, timeAgo, param } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+
+  const ctx = mountAdmin({ active: 'inventory', title: 'المخزون الرقمي', page: 'inventory' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  const products = Data.products.list({});
+  let pid = param('product') || (products[0] ? products[0].id : '');
+  let showPass = false;
+
+  function render() {
+    const counts = Data.stock.counts();
+    const rows = Data.stock.list(pid);
+    const av = rows.filter(r => !r.used).length;
+    const used = rows.length - av;
+
+    view.innerHTML = `
+      <div class="row-between wrap mb16">
+        <div><h2 style="font-size:18px">مخزون بيانات الدخول</h2>
+          <p class="muted small">كل حساب/كود يُخصم تلقائيًا عند تأكيد الدفع.</p></div>
+        <button class="btn btn-primary" id="add">+ إضافة حسابات</button>
+      </div>
+
+      <div class="row wrap mb16" id="pills">
+        ${products.map(p => `<button class="pill ${p.id === pid ? 'active' : ''}" data-p="${p.id}">
+          ${esc(p.name)} <span class="tiny">(${counts[p.id] || 0})</span></button>`).join('')}
+      </div>
+
+      <div class="kpi-grid mb16">
+        <div class="kpi"><div class="k-label">متاح للتسليم</div><div class="k-val">${av}</div><div class="k-sub">جاهز الآن</div></div>
+        <div class="kpi blue"><div class="k-label">مُستخدم</div><div class="k-val">${used}</div><div class="k-sub">تم تسليمه للعملاء</div></div>
+        <div class="kpi amber"><div class="k-label">إجمالي</div><div class="k-val">${rows.length}</div><div class="k-sub">لهذا المنتج</div></div>
+        <div class="kpi ${av <= 2 ? 'red' : ''}"><div class="k-label">الحالة</div>
+          <div class="k-val" style="font-size:16px">${av === 0 ? 'نفد المخزون' : av <= 2 ? 'منخفض' : 'جيد'}</div>
+          <div class="k-sub">${av === 0 ? 'أضف حسابات فورًا' : 'لا حاجة لإجراء'}</div></div>
+      </div>
+
+      <div class="card" style="padding:8px">
+        <div class="row-between" style="padding:8px 10px">
+          <b class="small">${esc((Data.products.get(pid) || {}).name || '—')}</b>
+          <button class="btn btn-xs" id="togglePass">${showPass ? 'إخفاء كلمات السر' : 'إظهار كلمات السر'}</button>
+        </div>
+        <div class="table-wrap" style="border:0">
+          <table>
+            <thead><tr><th>البريد / المستخدم</th><th>كلمة السر</th><th>ملاحظة</th><th>الحالة</th><th>أُضيف</th><th></th></tr></thead>
+            <tbody>
+              ${rows.map(s => `<tr>
+                <td dir="ltr" style="text-align:right">${esc(s.email)}</td>
+                <td dir="ltr" style="text-align:right">${showPass ? esc(s.password) : '••••••••'}</td>
+                <td class="tiny muted">${esc(s.note || '—')}</td>
+                <td>${s.used
+                  ? `<span class="badge badge-gray">مُسلَّم</span><div class="tiny muted">${timeAgo(s.used_at)}</div>`
+                  : '<span class="badge badge-green">متاح</span>'}</td>
+                <td class="tiny muted">${timeAgo(s.created_at)}</td>
+                <td class="t-actions"><button class="btn btn-xs btn-danger" data-del="${s.id}">حذف</button></td>
+              </tr>`).join('') || '<tr><td colspan="6"><div class="empty">لا حسابات لهذا المنتج — أضف أول دفعة</div></td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    view.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { pid = b.dataset.p; render(); });
+    $('#togglePass').onclick = () => { showPass = !showPass; render(); };
+    $('#add').onclick = addModal;
+    view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (await confirmDlg('حذف هذا الحساب من المخزون؟')) { Data.stock.remove(b.dataset.del); toast('تم الحذف'); render(); }
+    });
+  }
+
+  function addModal() {
+    const { el, close } = modal({
+      title: 'إضافة حسابات إلى ' + (Data.products.get(pid) ? Data.products.get(pid).name : ''),
+      body: `<div class="field">
+          <label class="label">سطر لكل حساب — الصيغة: البريد | كلمة السر | ملاحظة (اختياري)</label>
+          <textarea class="textarea" id="bulk" style="min-height:150px;direction:ltr;text-align:left" placeholder="mail1@example.com | Pass@123
+mail2@example.com | Pass@456 | بروفايل 2"></textarea>
+          <span class="hint">يمكن الفصل بين الأعمدة بـ | أو , أو Tab</span>
+        </div>`,
+      footer: `<button class="btn btn-primary" id="ok">إضافة</button><button class="btn btn-ghost" id="no">إلغاء</button>`,
+      onMount(root) {
+        root.querySelector('#no').onclick = close;
+        root.querySelector('#ok').onclick = () => {
+          const txt = root.querySelector('#bulk').value;
+          const n = Data.stock.add(pid, txt);
+          if (n) { toast('أُضيف ' + n + ' حساب'); close(); render(); }
+          else toast('أدخل سطرًا واحدًا على الأقل', 'err');
+        };
+      },
+    });
+    return el;
+  }
+
+  render();
+</script>
+</body>
+</html>

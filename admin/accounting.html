@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>المحاسبة | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, money, toast, modal, confirmDlg, dateAr } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+
+  const ctx = mountAdmin({ active: 'accounting', title: 'المحاسبة', page: 'accounting' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  function render() {
+    const s = Data.expenses.summary();
+    const list = Data.expenses.list();
+    const margin = s.revenue ? Math.round((s.profit / s.revenue) * 100) : 0;
+    const maxM = Math.max(...s.months.map(m => Math.max(m.revenue, m.expenses)), 1);
+
+    view.innerHTML = `
+      <div class="row-between wrap mb16">
+        <div><h2 style="font-size:18px">المحاسبة والأرباح</h2>
+          <p class="muted small">تتبع الإيرادات والمصاريف وصافي الربح.</p></div>
+        <button class="btn btn-primary" id="addEx">+ مصروف</button>
+      </div>
+
+      <div class="kpi-grid mb16">
+        <div class="kpi"><div class="k-label">الإيرادات المحققة</div><div class="k-val">${money(s.revenue)}</div><div class="k-sub">مدفوع + مُسلَّم</div></div>
+        <div class="kpi red"><div class="k-label">المصاريف</div><div class="k-val">${money(s.spent)}</div><div class="k-sub">${list.length} عملية</div></div>
+        <div class="kpi ${s.profit >= 0 ? '' : 'red'}"><div class="k-label">صافي الربح</div><div class="k-val">${money(s.profit)}</div><div class="k-sub">هامش ${margin}%</div></div>
+        <div class="kpi amber"><div class="k-label">متوسط الربح/طلب</div>
+          <div class="k-val">${money(Data.orders.stats().avgOrder ? Math.round(s.profit / Math.max(1, Data.orders.list({}).filter(o => ['paid','delivered'].includes(o.status)).length)) : 0)}</div>
+          <div class="k-sub">على الطلبات المدفوعة</div></div>
+      </div>
+
+      <div class="grid" style="grid-template-columns:1.25fr 1fr;gap:16px;align-items:start" id="ag">
+        <div class="card">
+          <div class="card-h"><h3>الإيرادات مقابل المصاريف</h3></div>
+          <div class="bars" style="height:170px">
+            ${s.months.map(m => `<div class="b">
+              <div style="display:flex;gap:3px;width:100%;height:100%;align-items:flex-end">
+                <i style="height:${Math.max(3, m.revenue / maxM * 100)}%;background:linear-gradient(180deg,#34d399,#0a7d56)"></i>
+                <i style="height:${Math.max(3, m.expenses / maxM * 100)}%;background:linear-gradient(180deg,#fb7185,#9f1239)"></i>
+              </div>
+              <span>${esc(m.month.slice(5))}/${esc(m.month.slice(2, 4))}</span>
+            </div>`).join('') || '<p class="muted small">لا بيانات</p>'}
+          </div>
+          <div class="row mt16" style="gap:14px">
+            <span class="tiny"><span style="color:#34d399">■</span> إيرادات</span>
+            <span class="tiny"><span style="color:#fb7185">■</span> مصاريف</span>
+          </div>
+          <div class="table-wrap mt16">
+            <table>
+              <thead><tr><th>الشهر</th><th>الإيرادات</th><th>المصاريف</th><th>الصافي</th></tr></thead>
+              <tbody>${s.months.slice().reverse().map(m => `<tr>
+                <td>${esc(m.month)}</td><td>${money(m.revenue)}</td><td>${money(m.expenses)}</td>
+                <td><b style="color:${m.profit >= 0 ? 'var(--brand2)' : '#fca5a5'}">${money(m.profit)}</b></td></tr>`).join('')}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>المصاريف</h3><span class="badge badge-red">${money(s.spent)}</span></div>
+          <div class="col" style="gap:8px">
+            ${list.map(e => `<div class="row-between card card-flat" style="padding:10px">
+              <div><b class="small">${esc(e.title)}</b><div class="tiny muted">${esc(e.category)} · ${esc(e.date)}</div></div>
+              <div class="row"><b class="small nowrap">${money(e.amount)}</b>
+                <button class="btn btn-xs" data-edit="${e.id}">✎</button>
+                <button class="btn btn-xs btn-danger" data-del="${e.id}">✕</button></div>
+            </div>`).join('') || '<p class="muted small">لا مصاريف مسجلة.</p>'}
+          </div>
+        </div>
+      </div>`;
+
+    if (window.innerWidth < 900) $('#ag').style.gridTemplateColumns = '1fr';
+    $('#addEx').onclick = () => edit(null);
+    view.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => edit(b.dataset.edit));
+    view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (await confirmDlg('حذف هذا المصروف؟')) { Data.expenses.remove(b.dataset.del); toast('تم الحذف'); render(); }
+    });
+  }
+
+  function edit(id) {
+    const e = Data.expenses.list().find(x => x.id === id) || { title: '', amount: 0, category: 'مخزون', date: new Date().toISOString().slice(0, 10) };
+    modal({
+      title: id ? 'تعديل مصروف' : 'مصروف جديد',
+      body: `<form id="ef">
+        <div class="field"><label class="label">البيان</label><input class="input" name="title" value="${esc(e.title)}" required></div>
+        <div class="grid g2">
+          <div class="field"><label class="label">المبلغ (دج)</label><input class="input" name="amount" type="number" min="0" value="${e.amount}" required></div>
+          <div class="field"><label class="label">الفئة</label>
+            <select class="select" name="category">${['مخزون', 'تسويق', 'تشغيل', 'رواتب', 'أخرى'].map(c => `<option ${c === e.category ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+        </div>
+        <div class="field"><label class="label">التاريخ</label><input class="input" name="date" type="date" value="${esc(e.date)}"></div>
+      </form>`,
+      footer: `<button class="btn btn-primary" id="ok">حفظ</button><button class="btn btn-ghost" id="no">إلغاء</button>`,
+      onMount(root, close) {
+        root.querySelector('#no').onclick = close;
+        root.querySelector('#ok').onclick = () => {
+          const f = root.querySelector('#ef'); if (!f.reportValidity()) return;
+          const d = Object.fromEntries(new FormData(f).entries());
+          d.amount = +d.amount || 0; if (id) d.id = id;
+          Data.expenses.save(d); toast('تم الحفظ'); close(); render();
+        };
+      },
+    });
+  }
+  render();
+</script>
+</body>
+</html>

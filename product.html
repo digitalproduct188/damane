@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>المنتج | ضمانة</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ضمانة">
+  <meta property="og:locale" content="ar_DZ">
+  <meta property="og:title" content="المنتج | ضمانة">
+  <meta property="og:description" content="اشتراكاتك الرقمية… بضمانة — تسليم فوري وضمان كامل في الجزائر.">
+  <meta property="og:image" content="https://damane.store/assets/img/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="المنتج | ضمانة">
+  <meta name="twitter:image" content="https://damane.store/assets/img/og.png">
+</head>
+<body>
+<main class="container mt24" id="page"></main>
+
+<script type="module">
+  import { Data, Cart } from './assets/js/store.js';
+  import { $, esc, money, toast, param, productTile } from './assets/js/ui.js';
+  import { mountChrome, productCard, requireProduct } from './assets/js/site.js';
+
+  mountChrome('shop');
+
+  const p = requireProduct();
+  if (!p) {
+    $('#page').innerHTML = `<div class="empty"><div class="big">😕</div><b>المنتج غير موجود</b>
+      <p class="small mt8"><a href="shop.html" style="color:var(--brand2)">رجوع إلى المتجر</a></p></div>`;
+  } else {
+    document.title = p.name + ' | ضمانة';
+    const plans = Data.plans.forProduct(p.id, true);
+    const off = p.compare_price > p.price ? Math.round((1 - p.price / p.compare_price) * 100) : 0;
+    let sel = plans[0] ? plans[0].id : '';
+    let qty = 1;
+
+    $('#page').innerHTML = `
+      <div class="small muted mb16"><a href="index.html">الرئيسية</a> / <a href="shop.html">المتجر</a> / <a href="shop.html?cat=${encodeURIComponent(p.category)}">${esc(p.category)}</a> / <b style="color:var(--text)">${esc(p.name)}</b></div>
+
+      <div class="grid" style="grid-template-columns:1.05fr .95fr;gap:26px;align-items:start" id="top">
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="prod-img" style="aspect-ratio:4/3;background:linear-gradient(150deg,${esc(p.color)}22,#0a1626)">
+            ${productTile(p, 96)}
+          </div>
+          <div class="row wrap" style="padding:12px;gap:8px">
+            <span class="badge badge-green">✓ أصلي ومضمون</span>
+            <span class="badge badge-blue">⚡ تسليم فوري</span>
+            <span class="badge badge-gray">${esc(p.category)}</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="row mb8">
+            <span class="rating">★ ${esc(p.rating || 5)}</span>
+            <span class="muted tiny">(${esc(p.sold || 0)} عملية بيع)</span>
+            ${p.badge ? `<span class="badge badge-gold">${esc(p.badge)}</span>` : ''}
+          </div>
+          <h1 style="font-size:26px;line-height:1.3">${esc(p.name)}</h1>
+          <p class="muted small mt8">${esc(p.desc || '')}</p>
+
+          <div class="row mt16" style="gap:10px">
+            <span class="price" style="font-size:26px" id="priceNow">${money(p.price)}</span>
+            ${p.compare_price > p.price ? `<span class="price-old" style="font-size:14px">${money(p.compare_price)}</span><span class="badge badge-red">-${off}%</span>` : ''}
+          </div>
+
+          <div class="label mt16 mb8">اختر المدة</div>
+          <div class="col" id="plans" style="gap:8px">
+            ${plans.map((pl, i) => `
+              <label class="radio-card ${i === 0 ? 'sel' : ''}" data-plan="${pl.id}">
+                <input type="radio" name="plan" value="${pl.id}" ${i === 0 ? 'checked' : ''}>
+                <div style="flex:1">
+                  <div class="row-between"><b>${esc(pl.label)}</b><b style="color:var(--brand2)">${money(pl.price)}</b></div>
+                  <span>${pl.tag ? esc(pl.tag) + ' · ' : ''}${pl.months} شهر · ${money(Math.round(pl.price / pl.months))} / شهر</span>
+                </div>
+              </label>`).join('') || '<p class="muted small">لا توجد باقات — تواصل معنا.</p>'}
+          </div>
+
+          <div class="row mt16" style="gap:8px">
+            <div class="row" style="border:1px solid var(--line2);border-radius:11px;padding:4px">
+              <button class="icon-btn" id="minus" style="width:32px;height:32px;border:0">−</button>
+              <b id="qty" style="min-width:28px;text-align:center">1</b>
+              <button class="icon-btn" id="plus" style="width:32px;height:32px;border:0">+</button>
+            </div>
+            <button class="btn btn-primary" id="add" style="flex:1">أضف إلى السلة</button>
+            <button class="btn btn-gold" id="buy">اشترِ الآن</button>
+          </div>
+
+          <div class="card card-flat mt16">
+            <div class="row wrap" style="gap:14px">
+              <span class="small">🛡️ ضمان كامل</span>
+              <span class="small">⚡ تسليم فوري</span>
+              <span class="small">💳 CCP / Baridimob</span>
+              <span class="small">💬 دعم 7/24</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g2 mt32">
+        <div class="card">
+          <h3 class="mb8">ماذا تحصل عليه؟</h3>
+          <div class="col" style="gap:8px">
+            <div class="row small"><span style="color:var(--brand2)">✓</span> ${esc(p.name)} لمدة الباقة المختارة</div>
+            <div class="row small"><span style="color:var(--brand2)">✓</span> بيانات دخول أو كود تفعيل يصلك في صفحة الطلب</div>
+            <div class="row small"><span style="color:var(--brand2)">✓</span> دليل تفعيل بالعربية خطوة بخطوة</div>
+            <div class="row small"><span style="color:var(--brand2)">✓</span> دعم واتساب طوال المدة + استبدال عند أي عطل</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="mb8">طريقة الشراء</h3>
+          <div class="timeline">
+            <div class="tl-item"><span class="tl-dot"></span><div class="tl-body"><b>1. أكمل الطلب</b><p>اسمك ورقم هاتفك فقط — بدون بطاقة بنكية.</p></div></div>
+            <div class="tl-item"><span class="tl-dot"></span><div class="tl-body"><b>2. ادفع بـ CCP / Baridimob</b><p>حوّل المبلغ وارفع صورة الإيصال.</p></div></div>
+            <div class="tl-item"><span class="tl-dot"></span><div class="tl-body"><b>3. استلم فورًا</b><p>تظهر بيانات الاشتراك في صفحة الطلب مباشرة.</p></div></div>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="mt32 mb16" style="font-size:19px">منتجات مشابهة</h2>
+      <div class="grid g4" id="related"></div>
+    `;
+
+    $('#related').innerHTML = Data.products.list({ activeOnly: true })
+      .filter(x => x.id !== p.id).slice(0, 4).map(productCard).join('');
+
+    const sync = () => {
+      const pl = plans.find(x => x.id === sel);
+      if (pl) $('#priceNow').textContent = money(pl.price * qty);
+    };
+    $('#plans').addEventListener('click', e => {
+      const card = e.target.closest('[data-plan]'); if (!card) return;
+      sel = card.dataset.plan;
+      document.querySelectorAll('[data-plan]').forEach(c => c.classList.toggle('sel', c === card));
+      sync();
+    });
+    $('#plus').onclick = () => { qty = Math.min(20, qty + 1); $('#qty').textContent = qty; sync(); };
+    $('#minus').onclick = () => { qty = Math.max(1, qty - 1); $('#qty').textContent = qty; sync(); };
+    $('#add').onclick = () => { Cart.add(p.id, sel, qty); toast('أُضيف إلى السلة ✓'); };
+    $('#buy').onclick = () => { Cart.add(p.id, sel, qty); location.href = 'checkout.html'; };
+  }
+</script>
+</body>
+</html>

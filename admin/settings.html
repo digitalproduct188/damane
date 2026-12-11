@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>الإعدادات | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, toast, confirmDlg, modal, dateAr } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+  import { isCloud } from '../assets/js/config.js';
+  import { Cloud } from '../assets/js/cloud.js';
+
+  const ctx = mountAdmin({ active: 'settings', title: 'الإعدادات', page: 'settings' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  function render() {
+    const s = Data.settings;
+    view.innerHTML = `
+      <h2 style="font-size:18px" class="mb16">إعدادات المتجر</h2>
+
+      <form id="sf" class="grid" style="grid-template-columns:1.3fr 1fr;gap:16px;align-items:start" id="sg">
+        <div class="col" style="gap:16px">
+          <div class="card">
+            <div class="card-h"><h3>الهوية</h3></div>
+            <div class="grid g2">
+              <div class="field"><label class="label">اسم المتجر</label><input class="input" name="store_name" value="${esc(s.store_name)}"></div>
+              <div class="field"><label class="label">الاسم اللاتيني</label><input class="input" name="store_lat" dir="ltr" value="${esc(s.store_lat)}"></div>
+            </div>
+            <div class="field"><label class="label">الشعار النصي</label><input class="input" name="tagline" value="${esc(s.tagline)}"></div>
+            <div class="field"><label class="label">شريط الإعلان (يظهر أعلى المتجر)</label>
+              <input class="input" name="announcement" value="${esc(s.announcement)}"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h3>حسابات الدفع</h3></div>
+            <div class="field"><label class="label">CCP / بريد الجزائر</label><input class="input" name="ccp" dir="ltr" value="${esc(s.ccp)}"></div>
+            <div class="field"><label class="label">Baridimob</label><input class="input" name="baridimob" dir="ltr" value="${esc(s.baridimob)}"></div>
+            <div class="field"><label class="label">محفظة USDT (TRC20)</label><input class="input" name="usdt" dir="ltr" value="${esc(s.usdt)}"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h3>التسليم</h3></div>
+            <label class="check"><input type="checkbox" name="auto_deliver" ${s.auto_deliver ? 'checked' : ''}> تسليم تلقائي لبيانات الاشتراك بعد تأكيد الدفع</label>
+            <p class="hint mt8">عند التعطيل، يصل الطلب للأدمن ليُسلّم يدويًا.</p>
+          </div>
+        </div>
+
+        <div class="col" style="gap:16px">
+          <div class="card">
+            <div class="card-h"><h3>التواصل</h3></div>
+            <div class="field"><label class="label">هاتف الدعم</label><input class="input" name="phone" dir="ltr" value="${esc(s.phone)}"></div>
+            <div class="field"><label class="label">واتساب (بصيغة دولية)</label><input class="input" name="whatsapp" dir="ltr" value="${esc(s.whatsapp)}" placeholder="2135xxxxxxxx"></div>
+            <div class="field"><label class="label">العملة</label><input class="input" name="currency" value="${esc(s.currency)}"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h3>قاعدة البيانات</h3></div>
+            <p class="small">${isCloud()
+              ? '<span class="badge badge-green">متصل بـ Supabase</span>'
+              : '<span class="badge badge-amber">وضع محلي (LocalStorage)</span>'}</p>
+            <p class="hint mt8">البيانات تُحفظ داخل هذا المتصفح. لربط Supabase، املأ <span dir="ltr">assets/js/config.js</span>.</p>
+            <div class="row mt16" style="gap:6px">
+              <button type="button" class="btn btn-sm" id="exp">تصدير نسخة</button>
+              <button type="button" class="btn btn-sm" id="imp">استيراد</button>
+            </div>
+            <div class="row mt8" style="gap:6px">
+              <button type="button" class="btn btn-sm btn-primary" id="testCloud">اختبار الاتصال</button>
+              <a class="btn btn-sm" href="cloud.html">الطلبات السحابية</a>
+            </div>
+            <div class="tiny muted mt8" id="cloudMsg"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h3>منطقة الخطر</h3></div>
+            <p class="hint mb8">إعادة التهيئة تحذف كل البيانات المحلية وتعيد النسخة التجريبية.</p>
+            <button type="button" class="btn btn-danger btn-sm btn-block" id="reset">إعادة تعيين البيانات</button>
+          </div>
+
+          <button class="btn btn-primary btn-block" id="save">حفظ كل الإعدادات</button>
+        </div>
+      </form>`;
+
+    if (window.innerWidth < 900) $('#sg').style.gridTemplateColumns = '1fr';
+
+    $('#save').onclick = (e) => {
+      e.preventDefault();
+      const fd = new FormData($('#sf'));
+      const patch = Object.fromEntries(fd.entries());
+      patch.auto_deliver = fd.get('auto_deliver') === 'on';
+      Data.saveSettings(patch);
+      toast('تم حفظ الإعدادات ✓');
+    };
+
+    $('#testCloud').onclick = async () => {
+      const msg = $('#cloudMsg');
+      if (!isCloud()) { msg.innerHTML = '<span style="color:#fcd34d">لم تُضبط المفاتيح — أضفها في config.js</span>'; return; }
+      msg.textContent = 'جارٍ الاتصال…';
+      const r = await Cloud.test();
+      msg.innerHTML = r.ok
+        ? `<span style="color:#6ee7b7">✓ متصل بـ Supabase (${r.count} منتج)</span>`
+        : `<span style="color:#fca5a5">✗ ${esc(r.error)}</span>`;
+    };
+
+    $('#exp').onclick = () => {      const blob = new Blob([Data.exportJSON()], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'damane-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click(); toast('تم تصدير النسخة');
+    };
+    $('#imp').onclick = () => {
+      modal({
+        title: 'استيراد نسخة',
+        body: `<div class="field"><label class="label">الصق محتوى ملف JSON</label>
+          <textarea class="textarea" id="js" style="min-height:160px;direction:ltr;text-align:left"></textarea></div>`,
+        footer: `<button class="btn btn-primary" id="ok">استيراد</button><button class="btn btn-ghost" id="no">إلغاء</button>`,
+        onMount(root, close) {
+          root.querySelector('#no').onclick = close;
+          root.querySelector('#ok').onclick = () => {
+            const ok = Data.importJSON(root.querySelector('#js').value);
+            if (ok) { close(); toast('تم الاستيراد — إعادة تحميل'); setTimeout(() => location.reload(), 700); }
+            else toast('ملف غير صالح', 'err');
+          };
+        },
+      });
+    };
+    $('#reset').onclick = async () => {
+      if (await confirmDlg('سيتم حذف كل البيانات المحلية واستعادة النسخة التجريبية. متابعة؟')) {
+        Data.reset(); toast('تمت إعادة التهيئة'); setTimeout(() => location.reload(), 600);
+      }
+    };
+  }
+  render();
+</script>
+</body>
+</html>

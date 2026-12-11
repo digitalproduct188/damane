@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>لوحة المعلومات | ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, money, num, statusBadge, timeAgo, dateAr } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+  import { can } from '../assets/js/admin/auth.js';
+
+  const ctx = mountAdmin({ active: 'dashboard', title: 'لوحة المعلومات', page: 'dashboard' });
+  if (!ctx) throw new Error('unauthorized');
+  const { user, view } = ctx;
+
+  const st = Data.orders.stats();
+  const max = Math.max(...st.days.map(d => d.value), 1);
+
+  view.innerHTML = `
+    <div class="row-between wrap mb16">
+      <div>
+        <h2 style="font-size:19px">مرحبًا ${esc(user.name)} 👋</h2>
+        <p class="muted small">ملخص أداء متجرك اليوم ${dateAr(new Date().toISOString(), false)}</p>
+      </div>
+      <div class="row wrap">
+        <a href="products.html" class="btn btn-sm">+ منتج</a>
+        <a href="orders.html" class="btn btn-sm btn-primary">الطلبات (${st.pending})</a>
+      </div>
+    </div>
+
+    <div class="kpi-grid mb16">
+      <div class="kpi"><div class="k-label">إجمالي الإيرادات</div><div class="k-val">${money(st.revenue)}</div>
+        <div class="k-sub">اليوم: ${money(st.revenueToday)}</div></div>
+      <div class="kpi blue"><div class="k-label">الطلبات</div><div class="k-val">${num(st.ordersTotal)}</div>
+        <div class="k-sub">${st.ordersToday} طلب اليوم · ${st.pending} بانتظار الدفع</div></div>
+      <div class="kpi amber"><div class="k-label">متوسط قيمة الطلب</div><div class="k-val">${money(st.avgOrder)}</div>
+        <div class="k-sub">${st.delivered} طلب مُسلَّم</div></div>
+      <div class="kpi ${st.awaiting ? 'red' : ''}"><div class="k-label">العملاء</div><div class="k-val">${num(st.customers)}</div>
+        <div class="k-sub">${st.awaiting ? st.awaiting + ' بانتظار تزويد' : 'المخزون سليم ✓'}</div></div>
+    </div>
+
+    <div class="grid" style="grid-template-columns:1.5fr .85fr;gap:16px;align-items:start" id="grid1">
+      <div class="card">
+        <div class="card-h"><h3>الإيرادات — آخر 7 أيام</h3><span class="badge badge-green">${money(st.days.reduce((s, d) => s + d.value, 0))}</span></div>
+        <div class="bars">
+          ${st.days.map(d => `<div class="b"><i style="height:${Math.max(4, (d.value / max) * 100)}%"></i><span>${d.label}</span></div>`).join('')}
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>أفضل المنتجات</h3><a href="products.html" class="tiny" style="color:var(--brand2)">الكل</a></div>
+        ${st.top.length ? st.top.map((t, i) => `
+          <div class="row-between mb8">
+            <div class="row"><span class="badge badge-gray">${i + 1}</span><span class="small">${esc(t.name)}</span></div>
+            <b class="small nowrap">${money(t.revenue)}</b>
+          </div>`).join('') : '<p class="muted small">لا مبيعات بعد</p>'}
+        <div class="divider"></div>
+        <div class="row-between small"><span class="muted">القيمة الإجمالية للمخزون</span><b>—</b></div>
+      </div>
+    </div>
+
+    <div class="grid mt16" style="grid-template-columns:1.5fr .85fr;gap:16px;align-items:start" id="grid2">
+      <div class="card">
+        <div class="card-h"><h3>أحدث الطلبات</h3><a href="orders.html" class="btn btn-xs">كل الطلبات</a></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>الطلب</th><th>العميل</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+              ${Data.orders.list().slice(0, 6).map(o => `<tr>
+                <td><b style="color:var(--brand2)">${esc(o.no)}</b><div class="tiny muted">${timeAgo(o.created_at)}</div></td>
+                <td>${esc(o.name)}<div class="tiny muted">${esc(o.wilaya)}</div></td>
+                <td class="nowrap">${money(o.total)}</td>
+                <td>${statusBadge(o.status)}</td>
+                <td class="t-actions"><a class="btn btn-xs" href="order.html?id=${encodeURIComponent(o.id)}">فتح</a></td>
+              </tr>`).join('') || '<tr><td colspan="5"><div class="empty">لا طلبات</div></td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="col" style="gap:16px">
+        <div class="card">
+          <div class="card-h"><h3>تنبيهات المخزون</h3><a href="inventory.html" class="tiny" style="color:var(--brand2)">المخزون</a></div>
+          ${st.lowStock.length ? st.lowStock.map((x, i) => `
+            <div class="row-between mb8">
+              <div><b class="small">${esc(x.product.name)}</b><div class="tiny muted">${x.available} متاح</div></div>
+              <span class="badge ${x.available === 0 ? 'badge-red' : 'badge-amber'}">${x.available === 0 ? 'نفد' : 'منخفض'}</span>
+            </div>`).join('') : '<p class="muted small">كل المنتجات بمخزون جيد ✓</p>'}
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>سجل النشاط</h3></div>
+          ${Data.activity.list(6).map(a => `<div class="tl-item" style="padding-bottom:10px"><span class="tl-dot"></span>
+            <div class="tl-body"><b class="tiny">${esc(a.action)}</b><p>${esc(a.actor)} · ${timeAgo(a.at)}</p></div></div>`).join('')}
+        </div>
+      </div>
+    </div>`;
+
+  if (window.innerWidth < 900) {
+    $('#grid1').style.gridTemplateColumns = '1fr';
+    $('#grid2').style.gridTemplateColumns = '1fr';
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>الفريق | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, toast, modal, confirmDlg, initials, timeAgo } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+  import { ROLES, PERMS } from '../assets/js/admin/auth.js';
+
+  const ctx = mountAdmin({ active: 'team', title: 'الفريق والصلاحيات', page: 'team' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view, user: me } = ctx;
+
+  const PAGE_LABELS = {
+    dashboard: 'لوحة المعلومات', orders: 'الطلبات', chat: 'المحادثات', products: 'المنتجات',
+    inventory: 'المخزون', crm: 'العملاء', marketing: 'التسويق', accounting: 'المحاسبة',
+    team: 'الفريق', settings: 'الإعدادات',
+  };
+
+  function render() {
+    const users = Data.team.list();
+    view.innerHTML = `
+      <div class="row-between wrap mb16">
+        <div><h2 style="font-size:18px">أعضاء الفريق</h2>
+          <p class="muted small">${users.length} عضو · صلاحيات محددة لكل دور</p></div>
+        <button class="btn btn-primary" id="add">+ عضو جديد</button>
+      </div>
+
+      <div class="card mb16" style="padding:8px">
+        <div class="table-wrap" style="border:0">
+          <table>
+            <thead><tr><th>العضو</th><th>البريد</th><th>الدور</th><th>الحالة</th><th>الدخول الأخير</th><th></th></tr></thead>
+            <tbody>
+              ${users.map(u => `<tr>
+                <td><div class="row"><span class="avatar">${esc(initials(u.name))}</span><b class="small">${esc(u.name)}</b>
+                  ${u.id === me.id ? '<span class="badge badge-green tiny">أنت</span>' : ''}</div></td>
+                <td dir="ltr" style="text-align:right" class="tiny">${esc(u.email)}</td>
+                <td><span class="badge badge-blue">${esc(ROLES[u.role] || u.role)}</span></td>
+                <td>${u.active ? '<span class="badge badge-green">نشط</span>' : '<span class="badge badge-gray">موقوف</span>'}</td>
+                <td class="tiny muted">—</td>
+                <td class="t-actions">
+                  <button class="btn btn-xs" data-e="${u.id}">تعديل</button>
+                  ${u.id !== me.id ? `<button class="btn btn-xs btn-danger" data-d="${u.id}">✕</button>` : ''}
+                </td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h3>مصفوفة الصلاحيات</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>الصفحة</th>${Object.keys(ROLES).map(r => `<th>${esc(ROLES[r])}</th>`).join('')}</tr></thead>
+            <tbody>
+              ${Object.keys(PAGE_LABELS).map(p => `<tr>
+                <td class="small">${PAGE_LABELS[p]}</td>
+                ${Object.keys(ROLES).map(r => {
+                  const ok = (PERMS[r] || []).includes('*') || (PERMS[r] || []).includes(p);
+                  return `<td>${ok ? '<span style="color:#34d399">✓</span>' : '<span class="muted">—</span>'}</td>`;
+                }).join('')}
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    $('#add').onclick = () => edit(null);
+    view.querySelectorAll('[data-e]').forEach(b => b.onclick = () => edit(b.dataset.e));
+    view.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
+      if (await confirmDlg('حذف هذا العضو؟')) { Data.team.remove(b.dataset.d); toast('تم الحذف'); render(); }
+    });
+  }
+
+  function edit(id) {
+    const u = Data.team.list().find(x => x.id === id) || { name: '', email: '', pass: '', role: 'support', active: true };
+    modal({
+      title: id ? 'تعديل عضو' : 'عضو جديد',
+      body: `<form id="uf">
+        <div class="field"><label class="label">الاسم</label><input class="input" name="name" value="${esc(u.name)}" required></div>
+        <div class="field"><label class="label">البريد الإلكتروني</label><input class="input" name="email" dir="ltr" type="email" value="${esc(u.email)}" required></div>
+        <div class="grid g2">
+          <div class="field"><label class="label">كلمة السر ${id ? '(اتركها فارغة للإبقاء)' : ''}</label>
+            <input class="input" name="pass" dir="ltr" type="text" value="" placeholder="${id ? '••••••' : 'كلمة سر قوية'}"></div>
+          <div class="field"><label class="label">الدور</label>
+            <select class="select" name="role">
+              ${Object.keys(ROLES).map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}
+            </select></div>
+        </div>
+        <label class="check mt8"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> الحساب نشط</label>
+      </form>`,
+      footer: `<button class="btn btn-primary" id="ok">حفظ</button><button class="btn btn-ghost" id="no">إلغاء</button>`,
+      onMount(root, close) {
+        root.querySelector('#no').onclick = close;
+        root.querySelector('#ok').onclick = () => {
+          const f = root.querySelector('#uf'); if (!f.reportValidity()) return;
+          const fd = new FormData(f);
+          const d = Object.fromEntries(fd.entries());
+          d.active = fd.get('active') === 'on';
+          if (!id && !d.pass) return toast('أدخل كلمة سر', 'err');
+          if (!d.pass) delete d.pass;
+          if (id) d.id = id;
+          if (d.email && Data.team.list().some(x => x.email === d.email && x.id !== id)) return toast('البريد مستخدم مسبقًا', 'err');
+          Data.team.save(d); toast('تم الحفظ'); close(); render();
+        };
+      },
+    });
+  }
+  render();
+</script>
+</body>
+</html>

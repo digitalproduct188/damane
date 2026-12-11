@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تفاصيل الطلب | ضمانة</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ضمانة">
+  <meta property="og:locale" content="ar_DZ">
+  <meta property="og:title" content="تفاصيل الطلب | ضمانة">
+  <meta property="og:description" content="اشتراكاتك الرقمية… بضمانة — تسليم فوري وضمان كامل في الجزائر.">
+  <meta property="og:image" content="https://damane.store/assets/img/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="تفاصيل الطلب | ضمانة">
+  <meta name="twitter:image" content="https://damane.store/assets/img/og.png">
+</head>
+<body>
+<main class="container mt24">
+  <div id="page"></div>
+</main>
+
+<script type="module">
+  import { Data } from './assets/js/store.js';
+  import { $, esc, money, toast, param, statusBadge, payLabel, copy, dateAr } from './assets/js/ui.js';
+  import { mountChrome } from './assets/js/site.js';
+  import { SB, isCloud } from './assets/js/cloud.js';
+
+  mountChrome('');
+
+  const o = Data.orders.byNo(param('no'));
+  if (!o) {
+    $('#page').innerHTML = `<div class="card empty"><div class="big">🔍</div><b>لم نجد هذا الطلب</b>
+      <p class="small mt8">تحقّق من رقم الطلب أو ابحث برقم هاتفك.</p>
+      <div class="mt16"><a href="track.html" class="btn btn-primary">تتبع طلب</a></div></div>`;
+  } else {
+    localStorage.setItem('damane_phone', o.phone);
+    const items = Data.orders.items(o.id);
+    const s = Data.settings;
+    const steps = [
+      ['pending', 'تم إنشاء الطلب'],
+      ['pay', 'تأكيد الدفع'],
+      ['paid', 'تجهيز الاشتراك'],
+      ['delivered', 'تم التسليم'],
+    ];
+    const idx = o.status === 'delivered' ? 3 : o.status === 'paid' ? 2 : o.status === 'awaiting_stock' ? 2 : 0;
+
+    $('#page').innerHTML = `
+      <div class="card mb16" style="background:linear-gradient(150deg,rgba(14,159,110,.20),rgba(11,21,36,.9))">
+        <div class="row-between wrap">
+          <div class="row">
+            <div class="avatar-lg">${o.status === 'delivered' ? '✓' : '⏳'}</div>
+            <div>
+              <h1 style="font-size:20px">${o.status === 'delivered' ? 'تم تسليم اشتراكك!' : 'طلبك مسجّل بنجاح'}</h1>
+              <p class="small muted">رقم الطلب: <b style="color:var(--brand2)">${esc(o.no)}</b> · ${dateAr(o.created_at)}</p>
+            </div>
+          </div>
+          ${statusBadge(o.status)}
+        </div>
+        <div class="steps mt16">
+          ${steps.map(([k, l], i) => `<div class="step ${i <= idx ? 'on' : ''}"><span class="n">${i + 1}</span> ${l}</div>`).join('')}
+        </div>
+      </div>
+
+      <div class="grid" style="grid-template-columns:1.4fr .9fr;gap:18px;align-items:start" id="og">
+        <div class="col" style="gap:16px">
+          ${o.status === 'delivered' && o.delivery && o.delivery.length ? `
+          <div class="card" style="border-color:rgba(52,211,153,.45)">
+            <h3 class="mb8">🔑 بيانات اشتراكك</h3>
+            <p class="hint mb16">احتفظ بهذه البيانات في مكان آمن. لا تغيّر كلمة السر في الحسابات المشتركة.</p>
+            ${o.delivery.map(d => `
+              <div class="card card-flat mb8">
+                <div class="row-between mb8"><b class="small">${esc(d.name)} — ${esc(d.plan)}</b><span class="badge badge-green">${d.qty} حساب</span></div>
+                ${d.creds.map(c => `
+                  <div class="mt8">
+                    <div class="tiny muted">البريد / اسم المستخدم</div>
+                    <div class="row" style="gap:6px"><div class="code-box" style="flex:1">${esc(c.email)}</div>
+                      <button class="btn btn-xs" data-copy="${esc(c.email)}">نسخ</button></div>
+                    <div class="tiny muted mt8">كلمة السر</div>
+                    <div class="row" style="gap:6px"><div class="code-box" style="flex:1">${esc(c.password)}</div>
+                      <button class="btn btn-xs" data-copy="${esc(c.password)}">نسخ</button></div>
+                    ${c.note ? `<div class="hint mt8">${esc(c.note)}</div>` : ''}
+                  </div>`).join('')}
+              </div>`).join('')}
+            <a class="btn btn-primary btn-block mt16" target="_blank" rel="noopener"
+               href="https://wa.me/${esc(s.whatsapp)}?text=${encodeURIComponent('استفسار عن الطلب ' + o.no)}">تواصل مع الدعم</a>
+          </div>` : `
+          <div class="card">
+            <h3 class="mb8">💳 تعليمات الدفع</h3>
+            <p class="hint mb16">حوّل مبلغ <b style="color:var(--text)">${money(o.total)}</b> على أحد الحسابات التالية، ثم ارفع صورة الإيصال.</p>
+            <div class="col" style="gap:10px">
+              <div><span class="tiny muted">CCP / بريد الجزائر</span>
+                <div class="row" style="gap:6px"><div class="code-box" style="flex:1">${esc(s.ccp)}</div><button class="btn btn-xs" data-copy="${esc(s.ccp)}">نسخ</button></div></div>
+              <div><span class="tiny muted">Baridimob</span>
+                <div class="row" style="gap:6px"><div class="code-box" style="flex:1">${esc(s.baridimob)}</div><button class="btn btn-xs" data-copy="${esc(s.baridimob)}">نسخ</button></div></div>
+              <div><span class="tiny muted">USDT (TRC20)</span>
+                <div class="row" style="gap:6px"><div class="code-box" style="flex:1">${esc(s.usdt)}</div><button class="btn btn-xs" data-copy="${esc(s.usdt)}">نسخ</button></div></div>
+            </div>
+            <div class="divider"></div>
+            <div class="field">
+              <label class="label">أرفق إيصال الدفع الآن (اختياري)</label>
+              <input class="input" type="file" accept="image/*" id="proofUp">
+              <div id="proofPrev" class="mt8">${o.proof ? '<span class="badge badge-green">✓ إيصال مرفق</span>' : '<span class="badge badge-amber">لم يُرفق بعد</span>'}</div>
+            </div>
+          </div>`}
+
+          <div class="card">
+            <h3 class="mb8">تفاصيل الطلب</h3>
+            <div class="table-wrap mt8">
+              <table>
+                <thead><tr><th>المنتج</th><th>الباقة</th><th>الكمية</th><th>السعر</th></tr></thead>
+                <tbody>${items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.plan_label)}</td><td>${i.qty}</td><td class="nowrap">${money(i.price * i.qty)}</td></tr>`).join('')}</tbody>
+              </table>
+            </div>
+            <div class="mt16">
+              <div class="row-between small mb8"><span class="muted">المجموع</span><b>${money(o.subtotal)}</b></div>
+              ${o.discount ? `<div class="row-between small mb8"><span class="muted">الخصم</span><b style="color:var(--brand2)">− ${money(o.discount)}</b></div>` : ''}
+              <div class="row-between"><b>الإجمالي</b><b class="price">${money(o.total)}</b></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col" style="gap:16px">
+          <div class="card">
+            <h3 class="mb8">معلومات</h3>
+            <div class="row-between small mb8"><span class="muted">الاسم</span><b>${esc(o.name)}</b></div>
+            <div class="row-between small mb8"><span class="muted">الهاتف</span><b dir="ltr">${esc(o.phone)}</b></div>
+            <div class="row-between small mb8"><span class="muted">الولاية</span><b>${esc(o.wilaya)}</b></div>
+            <div class="row-between small mb8"><span class="muted">طريقة الدفع</span><b>${payLabel(o.payment_method)}</b></div>
+            <div class="row-between small"><span class="muted">حالة الدفع</span>${o.payment_status === 'paid' ? '<span class="badge badge-green">مدفوع</span>' : '<span class="badge badge-amber">غير مدفوع</span>'}</div>
+            <div class="divider"></div>
+            <a class="btn btn-block" target="_blank" rel="noopener"
+               href="https://wa.me/${esc(s.whatsapp)}?text=${encodeURIComponent('طلب ' + o.no + ' — أريد المساعدة')}">واتساب الدعم</a>
+            <a class="btn btn-ghost btn-block mt8" href="track.html">تتبع طلب آخر</a>
+          </div>
+
+          <div class="card">
+            <h3 class="mb8">سجل الطلب</h3>
+            <div class="timeline mt8">
+              ${(o.timeline || []).slice().reverse().map(t => `<div class="tl-item"><span class="tl-dot"></span>
+                <div class="tl-body"><b class="small">${esc(t.note || t.status)}</b><p>${dateAr(t.at)}</p></div></div>`).join('')}
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-copy]');
+      if (b) copy(b.dataset.copy, 'تم النسخ ✓');
+    });
+
+    const up = $('#proofUp');
+    if (up) up.onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const data = await new Promise((res, rej) => {
+          const img = new Image(); const url = URL.createObjectURL(f);
+          img.onload = () => { const r = Math.min(1, 900 / Math.max(img.width, img.height));
+            const c = document.createElement('canvas'); c.width = img.width * r; c.height = img.height * r;
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+            res(c.toDataURL('image/jpeg', .62)); };
+          img.onerror = rej; img.src = url;
+        });
+        Data.orders.update(o.id, { proof: data });
+        if (isCloud()) { try { await SB.attachProof(o.no, o.phone, data); } catch { /* يبقى محليًا */ } }
+        $('#proofPrev').innerHTML = '<span class="badge badge-green">✓ تم إرسال الإيصال — بانتظار التأكيد</span>';
+        toast('تم إرسال الإيصال ✓ سنراجعه قريبًا');
+      } catch { toast('تعذّر رفع الصورة', 'err'); }
+    };
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>المتجر | ضمانة</title>
+  <meta name="description" content="كل الاشتراكات الرقمية المتوفرة في متجر ضمانة — نتفليكس، ChatGPT، Canva، Spotify، YouTube، Adobe، CapCut، Shahid.">
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ضمانة">
+  <meta property="og:locale" content="ar_DZ">
+  <meta property="og:title" content="المتجر | ضمانة">
+  <meta property="og:description" content="اشتراكاتك الرقمية… بضمانة — تسليم فوري وضمان كامل في الجزائر.">
+  <meta property="og:image" content="https://damane.store/assets/img/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="المتجر | ضمانة">
+  <meta name="twitter:image" content="https://damane.store/assets/img/og.png">
+</head>
+<body>
+<main class="container mt24">
+  <div class="row-between wrap mb16">
+    <div>
+      <h1 style="font-size:23px">كل الاشتراكات</h1>
+      <p class="muted small" id="count">—</p>
+    </div>
+    <div class="row">
+      <input class="input" id="q" placeholder="ابحث عن منتج…" style="min-width:200px">
+      <select class="select" id="sort" style="min-width:150px">
+        <option value="popular">الأكثر مبيعًا</option>
+        <option value="cheap">الأرخص أولًا</option>
+        <option value="expensive">الأغلى أولًا</option>
+        <option value="new">الأحدث</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="row wrap mb16" id="cats"></div>
+  <div class="grid g4" id="grid"></div>
+</main>
+
+<script type="module">
+  import { Data } from './assets/js/store.js';
+  import { $, $$, esc, param } from './assets/js/ui.js';
+  import { mountChrome, productCard } from './assets/js/site.js';
+
+  mountChrome('shop');
+
+  let cat = param('cat');
+  let sort = 'popular';
+
+  const cats = Data.products.categories();
+  $('#cats').innerHTML = ['', ...cats].map(c => `
+    <button class="pill ${c === cat ? 'active' : ''}" data-cat="${esc(c)}">${c ? esc(c) : 'الكل'}</button>`).join('');
+
+  function render() {
+    let items = Data.products.list({ activeOnly: true, cat, q: $('#q').value });
+    if (sort === 'cheap') items.sort((a, b) => a.price - b.price);
+    if (sort === 'expensive') items.sort((a, b) => b.price - a.price);
+    if (sort === 'new') items.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    $('#count').textContent = items.length + ' منتج متوفر · تسليم فوري وضمان';
+    $('#grid').innerHTML = items.length ? items.map(productCard).join('')
+      : `<div class="empty" style="grid-column:1/-1"><div class="big">🔍</div><b>لا توجد نتائج</b><p class="small">جرّب كلمة أخرى أو فئة مختلفة.</p></div>`;
+  }
+
+  $('#cats').addEventListener('click', e => {
+    const b = e.target.closest('[data-cat]'); if (!b) return;
+    cat = b.dataset.cat;
+    $$('#cats .pill').forEach(p => p.classList.toggle('active', p === b));
+    render();
+  });
+  $('#q').oninput = () => render();
+  $('#sort').onchange = e => { sort = e.target.value; render(); };
+  render();
+</script>
+</body>
+</html>

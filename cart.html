@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>السلة | ضمانة</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ضمانة">
+  <meta property="og:locale" content="ar_DZ">
+  <meta property="og:title" content="السلة | ضمانة">
+  <meta property="og:description" content="اشتراكاتك الرقمية… بضمانة — تسليم فوري وضمان كامل في الجزائر.">
+  <meta property="og:image" content="https://damane.store/assets/img/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="السلة | ضمانة">
+  <meta name="twitter:image" content="https://damane.store/assets/img/og.png">
+</head>
+<body>
+<main class="container mt24">
+  <h1 style="font-size:23px" class="mb16">سلة المشتريات</h1>
+  <div id="page"></div>
+</main>
+
+<script type="module">
+  import { Data, Cart } from './assets/js/store.js';
+  import { $, esc, money, productTile } from './assets/js/ui.js';
+  import { mountChrome, bindCart } from './assets/js/site.js';
+
+  mountChrome('');
+
+  function render() {
+    const items = Cart.detailed();
+    if (!items.length) {
+      $('#page').innerHTML = `<div class="card empty"><div class="big">🛍</div>
+        <b>سلتك فارغة</b><p class="small mt8">اكتشف اشتراكاتنا بأسعار مناسبة.</p>
+        <div class="mt16"><a href="shop.html" class="btn btn-primary">تسوّق الآن</a></div></div>`;
+      bindCart(); return;
+    }
+    const total = Cart.total();
+    $('#page').innerHTML = `<div class="grid" style="grid-template-columns:1.5fr .9fr;gap:18px;align-items:start" id="cartGrid">
+      <div class="card" style="padding:10px">
+        ${items.map(i => `
+          <div class="row" style="padding:10px;border-bottom:1px solid var(--line);gap:12px">
+            <div class="prod-img" style="width:64px;height:64px;border-radius:11px;flex:none;background:linear-gradient(150deg,${esc(i.product.color)}22,#0a1626)">
+              ${productTile(i.product, 22)}
+            </div>
+            <div style="flex:1;min-width:0">
+              <b class="small">${esc(i.product.name)}</b>
+              <div class="tiny muted">${esc(i.plan ? i.plan.label : '')} · ${money(i.price)}</div>
+            </div>
+            <div class="row" style="gap:2px;border:1px solid var(--line2);border-radius:9px;padding:2px">
+              <button class="btn btn-xs btn-ghost" data-dec="${i.idx}">−</button>
+              <b class="tiny" style="min-width:20px;text-align:center">${i.qty}</b>
+              <button class="btn btn-xs btn-ghost" data-inc="${i.idx}">+</button>
+            </div>
+            <b class="small nowrap">${money(i.line)}</b>
+            <button class="btn btn-xs btn-danger" data-del="${i.idx}">✕</button>
+          </div>`).join('')}
+      </div>
+
+      <div class="card">
+        <h3 class="mb16">ملخص الطلب</h3>
+        <div class="row-between small mb8"><span class="muted">المجموع الفرعي</span><b>${money(total)}</b></div>
+        <div class="row-between small mb8"><span class="muted">التسليم</span><b style="color:var(--brand2)">فوري · إلكتروني</b></div>
+        <div class="row-between small mb8"><span class="muted">الشحن</span><b>0 دج</b></div>
+        <div class="divider"></div>
+        <div class="row-between"><b>الإجمالي</b><b class="price" style="font-size:20px">${money(total)}</b></div>
+        <a href="checkout.html" class="btn btn-primary btn-block mt16">إتمام الطلب ←</a>
+        <a href="shop.html" class="btn btn-ghost btn-block mt8">متابعة التسوق</a>
+        <p class="hint center mt16">🛡️ ضمان كامل — استبدال أو تعويض عند أي عطل</p>
+      </div>
+    </div>`;
+
+    $('#page').addEventListener('click', e => {
+      const inc = e.target.closest('[data-inc]'), dec = e.target.closest('[data-dec]'), del = e.target.closest('[data-del]');
+      if (inc) { const it = items[+inc.dataset.inc]; Cart.setQty(+inc.dataset.inc, it.qty + 1); render(); }
+      if (dec) { const it = items[+dec.dataset.dec]; Cart.setQty(+dec.dataset.dec, it.qty - 1); render(); }
+      if (del) { Cart.remove(+del.dataset.del); render(); }
+    });
+    bindCart();
+  }
+  render();
+</script>
+</body>
+</html>

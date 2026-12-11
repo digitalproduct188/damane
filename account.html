@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>حسابي | ضمانة</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ضمانة">
+  <meta property="og:locale" content="ar_DZ">
+  <meta property="og:title" content="حسابي | ضمانة">
+  <meta property="og:description" content="اشتراكاتك الرقمية… بضمانة — تسليم فوري وضمان كامل في الجزائر.">
+  <meta property="og:image" content="https://damane.store/assets/img/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="حسابي | ضمانة">
+  <meta name="twitter:image" content="https://damane.store/assets/img/og.png">
+</head>
+<body>
+<main class="container mt24">
+  <div id="page"></div>
+</main>
+
+<script type="module">
+  import { Data } from './assets/js/store.js';
+  import { $, esc, money, statusBadge, dateAr, copy, toast } from './assets/js/ui.js';
+  import { mountChrome } from './assets/js/site.js';
+
+  mountChrome('account');
+
+  let phone = localStorage.getItem('damane_phone') || '';
+
+  function loginView() {
+    $('#page').innerHTML = `
+      <div class="container-sm" style="margin:0 auto">
+        <h1 style="font-size:23px">حسابي</h1>
+        <p class="muted small mb16">أدخل رقم هاتفك لعرض طلباتك واشتراكاتك — بدون كلمة سر.</p>
+        <div class="card">
+          <div class="field"><label class="label">رقم الهاتف</label>
+            <input class="input" id="ph" placeholder="05xxxxxxxx" inputmode="tel" value="${esc(phone)}"></div>
+          <button class="btn btn-primary btn-block" id="go">دخول</button>
+          <p class="hint center mt8">نستعمل رقم الهاتف الذي طلبت به.</p>
+        </div>
+      </div>`;
+    $('#go').onclick = () => {
+      const v = $('#ph').value.replace(/\s/g, '');
+      if (!/^0[5-7]\d{8}$/.test(v)) return toast('رقم غير صحيح', 'err');
+      phone = v; localStorage.setItem('damane_phone', v); render();
+    };
+  }
+
+  function render() {
+    if (!phone) return loginView();
+    const orders = Data.orders.byPhone(phone);
+    const cust = Data.customers.byPhone(phone);
+    const subs = orders.filter(o => o.status === 'delivered' && o.delivery && o.delivery.length);
+
+    $('#page').innerHTML = `
+      <div class="row-between wrap mb16">
+        <div class="row">
+          <div class="avatar-lg">${esc((cust ? cust.name : 'ع').slice(0, 2))}</div>
+          <div>
+            <h1 style="font-size:20px">${esc(cust ? cust.name : 'عميل ضمانة')}</h1>
+            <p class="small muted" dir="ltr">${esc(phone)}</p>
+          </div>
+        </div>
+        <button class="btn btn-sm btn-ghost" id="out">تغيير الرقم</button>
+      </div>
+
+      ${subs.length ? `<div class="card mb16" style="border-color:rgba(52,211,153,.4)">
+        <h3 class="mb8">🔑 اشتراكاتي النشطة</h3>
+        ${subs.map(o => o.delivery.map(d => `
+          <div class="row-between card card-flat mt8" style="padding:12px">
+            <div><b class="small">${esc(d.name)}</b><div class="tiny muted">${esc(d.plan)} · ${esc(o.no)}</div></div>
+            <a class="btn btn-xs" href="order.html?no=${encodeURIComponent(o.no)}">عرض البيانات</a>
+          </div>`).join('')).join('')}
+      </div>` : ''}
+
+      <div class="card">
+        <div class="row-between mb16"><h3>طلباتي (${orders.length})</h3>
+          <a href="shop.html" class="btn btn-sm btn-primary">تسوّق المزيد</a></div>
+        ${orders.length ? `<div class="col" style="gap:8px">
+          ${orders.map(o => {
+            const its = Data.orders.items(o.id);
+            return `<a href="order.html?no=${encodeURIComponent(o.no)}" class="card card-flat" style="padding:12px;display:block">
+              <div class="row-between wrap">
+                <div><b class="small" style="color:var(--brand2)">${esc(o.no)}</b>
+                  <div class="tiny muted">${esc(its.map(i => i.name + ' · ' + i.plan_label).join(' + '))}</div>
+                  <div class="tiny muted">${dateAr(o.created_at)}</div></div>
+                <div class="row"><b class="small">${money(o.total)}</b>${statusBadge(o.status)}</div>
+              </div></a>`;
+          }).join('')}
+        </div>` : `<div class="empty"><div class="big">🛍</div><b>لا توجد طلبات بعد</b>
+          <p class="small mt8">ابدأ بأول اشتراك لك الآن.</p>
+          <div class="mt16"><a href="shop.html" class="btn btn-primary">تسوّق الآن</a></div></div>`}
+      </div>`;
+
+    $('#out').onclick = () => { localStorage.removeItem('damane_phone'); phone = ''; loginView(); };
+  }
+  render();
+</script>
+</body>
+</html>

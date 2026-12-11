@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>دخول لوحة التحكم | ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<div style="min-height:100vh;display:grid;grid-template-columns:1fr 1fr" id="wrap">
+  <div style="display:grid;place-items:center;padding:26px">
+    <div style="width:100%;max-width:390px">
+      <a href="../index.html" class="brand mb24"><span class="logo">ض</span>
+        <span>ضمانة<small>DAMANE HUB</small></span></a>
+      <h1 style="font-size:24px">مرحبًا بعودتك 👋</h1>
+      <p class="muted small mb24">سجّل الدخول لإدارة المتجر والطلبات والعملاء.</p>
+
+      <form id="f">
+        <div class="field"><label class="label">البريد الإلكتروني</label>
+          <input class="input" name="email" type="email" dir="ltr" value="admin@damane.dz" required></div>
+        <div class="field"><label class="label">كلمة السر</label>
+          <input class="input" name="pass" type="password" dir="ltr" value="damane123" required></div>
+        <div class="err mb8" id="err"></div>
+        <button class="btn btn-primary btn-block mt8" type="submit">دخول</button>
+      </form>
+
+      <div class="card card-flat mt24">
+        <b class="small">حسابات تجريبية</b>
+        <div class="small muted mt8">مدير: <span dir="ltr">admin@damane.dz / damane123</span></div>
+        <div class="small muted">دعم: <span dir="ltr">support@damane.dz / support123</span></div>
+      </div>
+      <p class="tiny muted mt16">🔒 نسخة تجريبية محلية — تُغيَّر كلمات السر من صفحة الفريق.</p>
+    </div>
+  </div>
+
+  <div style="background:linear-gradient(160deg,rgba(14,159,110,.22),rgba(8,15,26,.95));border-inline-start:1px solid var(--line);display:grid;place-items:center;padding:34px" id="art">
+    <div style="max-width:380px">
+      <div class="badge badge-green mb16">منصة إدارة متكاملة</div>
+      <h2 style="font-size:26px;line-height:1.35">كل متجرك في مكان واحد</h2>
+      <p class="muted small mt12">طلبات، مخزون رقمي، عملاء، محاسبة وفريق — بلوحة واحدة سريعة تعمل على الهاتف.</p>
+      <div class="grid g2 mt24">
+        <div class="card card-flat"><b class="price">12k+</b><div class="tiny muted">طلب مُدار</div></div>
+        <div class="card card-flat"><b class="price">99.9%</b><div class="tiny muted">تسليم تلقائي</div></div>
+        <div class="card card-flat"><b class="price">CRM</b><div class="tiny muted">مدمج</div></div>
+        <div class="card card-flat"><b class="price">RTL</b><div class="tiny muted">عربي بالكامل</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { login, current } from '../assets/js/admin/auth.js';
+  import { $ } from '../assets/js/ui.js';
+
+  if (current()) location.replace('index.html');
+
+  $('#f').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const r = login(fd.get('email'), fd.get('pass'));
+    if (!r.ok) { $('#err').textContent = r.error; return; }
+    location.replace('index.html');
+  };
+  if (window.innerWidth < 860) $('#art').style.display = 'none';
+  if (window.innerWidth < 860) $('#wrap').style.gridTemplateColumns = '1fr';
+</script>
+</body>
+</html>

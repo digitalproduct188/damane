@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>التسويق | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, money, toast, modal, confirmDlg, timeAgo, copy } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+
+  const ctx = mountAdmin({ active: 'marketing', title: 'التسويق', page: 'marketing' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  function render() {
+    const coupons = Data.coupons.list();
+    const s = Data.settings;
+    const abandoned = Data.orders.list({ status: 'pending' }).filter(o => Date.now() - new Date(o.created_at).getTime() > 3 * 3600000);
+
+    view.innerHTML = `
+      <h2 style="font-size:18px" class="mb16">التسويق والكوبونات</h2>
+
+      <div class="grid" style="grid-template-columns:1.3fr 1fr;gap:16px;align-items:start" id="mg">
+        <div class="col" style="gap:16px">
+          <div class="card">
+            <div class="card-h"><h3>كوبونات الخصم</h3><button class="btn btn-sm btn-primary" id="addC">+ كوبون</button></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>الكود</th><th>القيمة</th><th>الحد الأدنى</th><th>الاستخدام</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                  ${coupons.map(c => `<tr>
+                    <td><b style="color:var(--brand2)">${esc(c.code)}</b></td>
+                    <td>${c.type === 'percent' ? c.value + '%' : money(c.value)}</td>
+                    <td class="nowrap">${money(c.min_total)}</td>
+                    <td class="tiny">${c.uses}/${c.max_uses}</td>
+                    <td>${c.active ? '<span class="badge badge-green">نشط</span>' : '<span class="badge badge-gray">موقوف</span>'}</td>
+                    <td class="t-actions">
+                      <button class="btn btn-xs" data-e="${c.id}">تعديل</button>
+                      <button class="btn btn-xs btn-danger" data-d="${c.id}">✕</button>
+                    </td>
+                  </tr>`).join('') || '<tr><td colspan="6"><div class="empty">لا كوبونات</div></td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h3>سلات متروكة (${abandoned.length})</h3></div>
+            <p class="hint mb8">طلبات لم يُكمل دفعها منذ أكثر من 3 ساعات — فرصة متابعة.</p>
+            ${abandoned.map(o => `<div class="row-between card card-flat mb8" style="padding:10px">
+              <div><b class="small">${esc(o.name)}</b><div class="tiny muted">${esc(o.no)} · ${money(o.total)} · ${timeAgo(o.created_at)}</div></div>
+              <a class="btn btn-xs" target="_blank" rel="noopener"
+                 href="https://wa.me/213${esc(o.phone.replace(/^0/, ''))}?text=${encodeURIComponent('مرحبًا ' + o.name + '، لاحظنا أن طلبك ' + o.no + ' لم يُكتمل. نحن هنا لمساعدتك!')}">متابعة</a>
+            </div>`).join('') || '<p class="muted small">لا سلات متروكة ✓</p>'}
+          </div>
+        </div>
+
+        <div class="col" style="gap:16px">
+          <div class="card">
+            <div class="card-h"><h3>البيكسل والتتبع</h3></div>
+            <div class="field"><label class="label">Meta Pixel ID</label>
+              <input class="input" id="pm" dir="ltr" value="${esc(s.pixel_meta || '')}" placeholder="1790693708777146"></div>
+            <div class="field"><label class="label">TikTok Pixel ID</label>
+              <input class="input" id="pt" dir="ltr" value="${esc(s.pixel_tiktok || '')}" placeholder="CXXXXXXXXXXXXXXXX"></div>
+            <button class="btn btn-primary btn-sm btn-block" id="savePix">حفظ</button>
+            <p class="hint mt8">تُحقن الأكواد في صفحات المتجر تلقائيًا عند الحفظ.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h3>أدوات سريعة</h3></div>
+            <div class="col" style="gap:8px">
+              <button class="btn btn-sm" id="copyWa">نسخ رابط واتساب</button>
+              <button class="btn btn-sm" id="copyShop">نسخ رابط المتجر</button>
+              <a class="btn btn-sm" target="_blank" rel="noopener" href="https://business.facebook.com/events_manager">مدير أحداث Meta ↗</a>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    if (window.innerWidth < 900) $('#mg').style.gridTemplateColumns = '1fr';
+
+    $('#addC').onclick = () => editCoupon(null);
+    view.querySelectorAll('[data-e]').forEach(b => b.onclick = () => editCoupon(b.dataset.e));
+    view.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
+      if (await confirmDlg('حذف الكوبون؟')) { Data.coupons.remove(b.dataset.d); toast('تم الحذف'); render(); }
+    });
+    $('#savePix').onclick = () => {
+      Data.saveSettings({ pixel_meta: $('#pm').value.trim(), pixel_tiktok: $('#pt').value.trim() });
+      toast('تم حفظ إعدادات التتبع');
+    };
+    $('#copyWa').onclick = () => copy('https://wa.me/213' + (Data.settings.whatsapp || '').replace(/^213/, ''), 'تم النسخ');
+    $('#copyShop').onclick = () => copy(location.origin + location.pathname.replace(/admin\/.*/, ''), 'تم النسخ');
+  }
+
+  function editCoupon(id) {
+    const c = Data.coupons.get(id) || { code: '', type: 'percent', value: 10, min_total: 0, max_uses: 100, active: true };
+    modal({
+      title: id ? 'تعديل كوبون' : 'كوبون جديد',
+      body: `<form id="cf">
+        <div class="field"><label class="label">الكود</label><input class="input" name="code" dir="ltr" value="${esc(c.code)}" placeholder="DAMANE10" required></div>
+        <div class="grid g2">
+          <div class="field"><label class="label">النوع</label>
+            <select class="select" name="type">
+              <option value="percent" ${c.type === 'percent' ? 'selected' : ''}>نسبة %</option>
+              <option value="fixed" ${c.type === 'fixed' ? 'selected' : ''}>مبلغ ثابت</option>
+            </select></div>
+          <div class="field"><label class="label">القيمة</label><input class="input" name="value" type="number" min="0" value="${c.value}"></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label class="label">الحد الأدنى</label><input class="input" name="min_total" type="number" min="0" value="${c.min_total}"></div>
+          <div class="field"><label class="label">أقصى استخدام</label><input class="input" name="max_uses" type="number" min="1" value="${c.max_uses}"></div>
+        </div>
+        <label class="check mt8"><input type="checkbox" name="active" ${c.active ? 'checked' : ''}> نشط</label>
+      </form>`,
+      footer: `<button class="btn btn-primary" id="ok">حفظ</button><button class="btn btn-ghost" id="no">إلغاء</button>`,
+      onMount(root, close) {
+        root.querySelector('#no').onclick = close;
+        root.querySelector('#ok').onclick = () => {
+          const f = root.querySelector('#cf'); if (!f.reportValidity()) return;
+          const fd = new FormData(f);
+          const d = Object.fromEntries(fd.entries());
+          d.value = +d.value || 0; d.min_total = +d.min_total || 0; d.max_uses = +d.max_uses || 1;
+          d.active = fd.get('active') === 'on';
+          if (id) d.id = id;
+          Data.coupons.save(d); toast('تم الحفظ'); close(); render();
+        };
+      },
+    });
+  }
+  render();
+</script>
+</body>
+</html>

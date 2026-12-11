@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>المنتجات | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, money, toast, modal, confirmDlg, productTile } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+
+  const ctx = mountAdmin({ active: 'products', title: 'المنتجات', page: 'products' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  let q = '';
+
+  function render() {
+    const products = Data.products.list({ q });
+    const stock = Data.stock.counts();
+    view.innerHTML = `
+      <div class="row-between wrap mb16">
+        <div><h2 style="font-size:18px">إدارة المنتجات (${products.length})</h2>
+          <p class="muted small">أضف منتجًا، عدّل الأسعار والباقات، أو أوقف عرضه مؤقتًا.</p></div>
+        <div class="row">
+          <input class="input" id="q" placeholder="بحث…" value="${esc(q)}" style="width:180px">
+          <button class="btn btn-primary" id="add">+ منتج جديد</button>
+        </div>
+      </div>
+
+      <div class="card" style="padding:8px">
+        <div class="table-wrap" style="border:0">
+          <table>
+            <thead><tr><th>المنتج</th><th>الفئة</th><th>السعر</th><th>الباقات</th><th>المخزون</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+              ${products.map(p => {
+                const plans = Data.plans.forProduct(p.id).length;
+                const av = stock[p.id] || 0;
+                return `<tr>
+                  <td>
+                    <div class="row">
+                      <div class="prod-img" style="width:42px;height:42px;border-radius:10px;flex:none;background:linear-gradient(150deg,${esc(p.color)}22,#0a1626)">
+                        ${productTile(p, 15)}
+                      </div>
+                      <div><b class="small">${esc(p.name)}</b><div class="tiny muted">${esc(p.slug)}</div></div>
+                    </div>
+                  </td>
+                  <td><span class="badge badge-gray">${esc(p.category)}</span></td>
+                  <td class="nowrap">${money(p.price)}</td>
+                  <td>${plans}</td>
+                  <td>${av === 0 ? '<span class="badge badge-red">نفد</span>' : av <= 2 ? `<span class="badge badge-amber">${av}</span>` : `<span class="badge badge-green">${av}</span>`}</td>
+                  <td>${p.active ? '<span class="badge badge-green">معروض</span>' : '<span class="badge badge-gray">موقوف</span>'}</td>
+                  <td class="t-actions">
+                    <button class="btn btn-xs" data-plans="${p.id}">الباقات</button>
+                    <button class="btn btn-xs" data-edit="${p.id}">تعديل</button>
+                    <button class="btn btn-xs btn-danger" data-del="${p.id}">حذف</button>
+                  </td>
+                </tr>`;
+              }).join('') || '<tr><td colspan="7"><div class="empty">لا منتجات — أضف أول منتج</div></td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    $('#q').oninput = e => { q = e.target.value; render(); };
+    $('#add').onclick = () => edit(null);
+    view.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => edit(b.dataset.edit));
+    view.querySelectorAll('[data-plans]').forEach(b => b.onclick = () => plansModal(b.dataset.plans));
+    view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      const p = Data.products.get(b.dataset.del);
+      if (await confirmDlg(`حذف "${p.name}" وكل باقاتها ومخزونها؟`)) { Data.products.remove(p.id); toast('تم الحذف'); render(); }
+    });
+  }
+
+  function edit(id) {
+    const p = Data.products.get(id) || { name: '', slug: '', category: 'ترفيه', desc: '', price: 0, compare_price: 0, badge: '', color: '#0e9f6e', letter: '', image: '', active: true };
+    const cats = Data.products.categories();
+    const m = modal({
+      title: id ? 'تعديل منتج' : 'منتج جديد',
+      wide: true,
+      body: `<form id="pf">
+        <div class="grid g2">
+          <div class="field"><label class="label">اسم المنتج *</label><input class="input" name="name" value="${esc(p.name)}" required></div>
+          <div class="field"><label class="label">المعرّف (slug)</label><input class="input" name="slug" dir="ltr" value="${esc(p.slug)}" placeholder="netflix"></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label class="label">الفئة</label>
+            <input class="input" name="category" value="${esc(p.category)}" list="cats">
+            <datalist id="cats">${cats.map(c => `<option>${esc(c)}</option>`).join('')}</datalist></div>
+          <div class="field"><label class="label">شارة (اختياري)</label><input class="input" name="badge" value="${esc(p.badge)}" placeholder="الأكثر مبيعًا"></div>
+        </div>
+        <div class="field"><label class="label">الوصف</label><textarea class="textarea" name="desc">${esc(p.desc)}</textarea></div>
+        <div class="grid g3">
+          <div class="field"><label class="label">السعر (دج) *</label><input class="input" name="price" type="number" min="0" value="${p.price}" required></div>
+          <div class="field"><label class="label">السعر قبل الخصم</label><input class="input" name="compare_price" type="number" min="0" value="${p.compare_price || 0}"></div>
+          <div class="field"><label class="label">حرف/رمز الشعار</label><input class="input" name="letter" value="${esc(p.letter)}" maxlength="4"></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label class="label">لون الهوية</label><input class="input" name="color" type="color" value="${esc(p.color || '#0e9f6e')}" style="height:42px;padding:4px"></div>
+          <div class="field"><label class="label">صورة (رابط)</label><input class="input" name="image" dir="ltr" value="${esc(p.image)}" placeholder="https://…"></div>
+        </div>
+        <div class="row mt8"><label class="check"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}> معروض في المتجر</label></div>
+      </form>`,
+      footer: `<button class="btn btn-primary" id="saveP">حفظ</button><button class="btn btn-ghost" id="cancelP">إلغاء</button>`,
+      onMount(root, close) {
+        root.querySelector('#cancelP').onclick = close;
+        root.querySelector('#saveP').onclick = () => {
+          const f = root.querySelector('#pf');
+          if (!f.reportValidity()) return;
+          const fd = new FormData(f);
+          const data = Object.fromEntries(fd.entries());
+          data.price = Number(data.price) || 0;
+          data.compare_price = Number(data.compare_price) || 0;
+          data.active = fd.get('active') === 'on';
+          if (id) data.id = id;
+          Data.products.save(data);
+          toast(id ? 'تم التحديث' : 'أُضيف المنتج');
+          close(); render();
+        };
+      },
+    });
+    return m;
+  }
+
+  function plansModal(pid) {
+    const p = Data.products.get(pid);
+    const renderPlans = () => Data.plans.forProduct(pid).map(pl => `
+      <div class="row mb8" style="gap:8px;align-items:flex-end" data-row="${pl.id}">
+        <div class="field" style="flex:1;margin:0"><label class="tiny muted">الاسم</label><input class="input" data-f="label" value="${esc(pl.label)}"></div>
+        <div class="field" style="width:80px;margin:0"><label class="tiny muted">أشهر</label><input class="input" data-f="months" type="number" min="1" value="${pl.months}"></div>
+        <div class="field" style="width:110px;margin:0"><label class="tiny muted">السعر</label><input class="input" data-f="price" type="number" min="0" value="${pl.price}"></div>
+        <button class="btn btn-xs btn-danger" data-rm="${pl.id}">✕</button>
+      </div>`).join('');
+
+    const { close } = modal({
+      title: 'باقات ' + p.name,
+      wide: true,
+      body: `<div id="planList">${renderPlans()}</div>
+        <div class="divider"></div>
+        <div class="row" style="gap:8px;align-items:flex-end">
+          <div class="field" style="flex:1;margin:0"><label class="tiny muted">باقة جديدة</label><input class="input" id="nl" value="3 أشهر"></div>
+          <div class="field" style="width:80px;margin:0"><label class="tiny muted">أشهر</label><input class="input" id="nm" type="number" value="3"></div>
+          <div class="field" style="width:110px;margin:0"><label class="tiny muted">السعر</label><input class="input" id="np" type="number" value="${Math.round(p.price * 2.7)}"></div>
+          <button class="btn btn-sm btn-primary" id="addPlan">إضافة</button>
+        </div>`,
+      footer: `<button class="btn btn-primary" id="savePlans">حفظ الكل</button><button class="btn btn-ghost" id="cl">إغلاق</button>`,
+      onMount(root, c2) {
+        root.querySelector('#cl').onclick = c2;
+        root.querySelector('#addPlan').onclick = () => {
+          Data.plans.save({ product_id: pid, label: root.querySelector('#nl').value, months: +root.querySelector('#nm').value || 1, price: +root.querySelector('#np').value || 0 });
+          toast('أُضيفت الباقة'); c2(); plansModal(pid);
+        };
+        root.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+          if (await confirmDlg('حذف هذه الباقة؟')) { Data.plans.remove(b.dataset.rm); c2(); plansModal(pid); }
+        });
+        root.querySelector('#savePlans').onclick = () => {
+          root.querySelectorAll('[data-row]').forEach(row => {
+            const id = row.dataset.row;
+            Data.plans.save({
+              id,
+              label: row.querySelector('[data-f="label"]').value,
+              months: +row.querySelector('[data-f="months"]').value || 1,
+              price: +row.querySelector('[data-f="price"]').value || 0,
+            });
+          });
+          toast('تم حفظ الباقات'); c2(); render();
+        };
+      },
+    });
+    return close;
+  }
+
+  render();
+</script>
+</body>
+</html>

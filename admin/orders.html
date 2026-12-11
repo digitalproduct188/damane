@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>الطلبات | لوحة ضمانة</title>
+  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<script type="module">
+  import { Data } from '../assets/js/store.js';
+  import { $, esc, money, statusBadge, timeAgo, toast, param, dateAr, payLabel } from '../assets/js/ui.js';
+  import { mountAdmin } from '../assets/js/admin/shell.js';
+
+  const ctx = mountAdmin({ active: 'orders', title: 'الطلبات', page: 'orders' });
+  if (!ctx) throw new Error('unauthorized');
+  const { view } = ctx;
+
+  let status = param('status') || '';
+  let q = '';
+
+  const TABS = [['', 'الكل'], ['pending', 'بانتظار الدفع'], ['paid', 'مدفوع'], ['awaiting_stock', 'بانتظار التزويد'], ['delivered', 'مُسلَّم'], ['cancelled', 'ملغي']];
+
+  function render() {
+    const list = Data.orders.list({ status, q });
+    const all = Data.orders.list({});
+    const totals = {
+      pending: all.filter(o => o.status === 'pending').length,
+      revenue: all.filter(o => ['paid', 'delivered'].includes(o.status)).reduce((s, o) => s + o.total, 0),
+    };
+
+    view.innerHTML = `
+      <div class="row-between wrap mb16">
+        <div><h2 style="font-size:18px">الطلبات (${list.length})</h2>
+          <p class="muted small">${totals.pending} بانتظار الدفع · إيرادات محققة ${money(totals.revenue)}</p></div>
+        <div class="row">
+          <input class="input" id="q" placeholder="رقم، اسم، هاتف…" value="${esc(q)}" style="width:190px">
+          <button class="btn btn-sm" id="csv">تصدير CSV</button>
+        </div>
+      </div>
+
+      <div class="tabs mb16">
+        ${TABS.map(([k, l]) => `<button class="pill ${status === k ? 'active' : ''}" data-s="${k}">${l}
+          <span class="tiny">${k ? all.filter(o => o.status === k).length : all.length}</span></button>`).join('')}
+      </div>
+
+      <div class="card" style="padding:8px">
+        <div class="table-wrap" style="border:0">
+          <table>
+            <thead><tr><th>الطلب</th><th>العميل</th><th>المنتجات</th><th>المبلغ</th><th>الدفع</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+              ${list.map(o => {
+                const its = Data.orders.items(o.id);
+                return `<tr>
+                  <td><b style="color:var(--brand2)">${esc(o.no)}</b><div class="tiny muted">${timeAgo(o.created_at)}</div></td>
+                  <td><b class="small">${esc(o.name)}</b><div class="tiny muted">${esc(o.phone)} · ${esc(o.wilaya)}</div></td>
+                  <td class="small">${esc(its.map(i => i.name).join(' + '))}<div class="tiny muted">${its.map(i => i.plan_label).join(' · ')}</div></td>
+                  <td class="nowrap"><b>${money(o.total)}</b></td>
+                  <td class="tiny">${payLabel(o.payment_method)}${o.proof ? '<div><span class="badge badge-green" style="font-size:9.5px">إيصال ✓</span></div>' : ''}</td>
+                  <td>${statusBadge(o.status)}</td>
+                  <td class="t-actions">
+                    ${o.status === 'pending' ? `<button class="btn btn-xs btn-primary" data-confirm="${o.id}">تأكيد الدفع</button>` : ''}
+                    ${o.status === 'paid' ? `<button class="btn btn-xs btn-primary" data-deliver="${o.id}">تسليم</button>` : ''}
+                    <a class="btn btn-xs" href="order.html?id=${encodeURIComponent(o.id)}">فتح</a>
+                  </td>
+                </tr>`;
+              }).join('') || '<tr><td colspan="7"><div class="empty">لا طلبات في هذا التصنيف</div></td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    $('#q').oninput = e => { q = e.target.value; render(); };
+    view.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { status = b.dataset.s; render(); });
+    $('#csv').onclick = exportCsv;
+
+    view.querySelectorAll('[data-confirm]').forEach(b => b.onclick = () => {
+      const r = Data.orders.confirmPayment(b.dataset.confirm);
+      if (r.ok) { toast(r.delivered ? 'تم تأكيد الدفع وتسليم البيانات ✓' : 'تم تأكيد الدفع'); render(); }
+      else { toast(r.error || 'تعذّر التأكيد', 'err'); render(); }
+    });
+    view.querySelectorAll('[data-deliver]').forEach(b => b.onclick = () => {
+      const r = Data.orders.deliver(b.dataset.deliver);
+      toast(r.ok ? 'تم التسليم تلقائيًا ✓' : (r.error || 'تعذّر التسليم'), r.ok ? 'ok' : 'err');
+      render();
+    });
+  }
+
+  function exportCsv() {
+    const rows = [['رقم الطلب', 'العميل', 'الهاتف', 'الولاية', 'المبلغ', 'الدفع', 'الحالة', 'التاريخ']];
+    Data.orders.list({ status, q }).forEach(o => rows.push([o.no, o.name, o.phone, o.wilaya, o.total, payLabel(o.payment_method), o.status, dateAr(o.created_at)]));
+    const csv = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'damane-orders.csv'; a.click();
+    toast('تم تصدير الملف');
+  }
+
+  render();
+</script>
+</body>
+</html>
