@@ -151,7 +151,9 @@ damane/
   ```bash
   bash tools/deploy.sh "وصف التغيير"
   ```
-  ينسخ الملفات إلى مجلد staging، يعمل commit وpush بالمصادقة، ويكتمل النشر خلال ~30 ثانية.
+  يعمل commit لكل الملفات ودفعها إلى `main` عبر **GitHub Git Data API** (سكربت `tools/publish.py`)،
+  بدون الحاجة إلى git محلي — مناسب لبيئات أندرويد التي تمنع helper الـHTTPS.
+  GitHub Pages يكتمل خلال ~30 ثانية.
 - **Netlify**: جاهز للاستيراد بدون أي إعداد — `netlify.toml` + `_headers` موجودان.
   Netlify → Add new site → Import from GitHub → اختر `digitalproduct188/damane`
   (Build command: فارغ، Publish directory: `.`). أو اسحب المجلد إلى app.netlify.com/drop.
