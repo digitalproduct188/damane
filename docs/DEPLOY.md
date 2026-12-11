@@ -1,5 +1,7 @@
 # نشر ضمانة — دليل سريع
 
+_آخر نشر: عبر `tools/deploy.sh`_
+
 ## الرابط الحالي
 **https://digitalproduct188.github.io/damane/**
 

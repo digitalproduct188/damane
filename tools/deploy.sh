@@ -19,9 +19,9 @@ cd "$STAGE"
 if [ ! -d .git ]; then
   git init -q -b main
   git remote add origin "https://github.com/$REPO.git"
-  git config user.name "Damane"
-  git config user.email "digitalproduct188@users.noreply.github.com"
 fi
+git config user.name "Damane"
+git config user.email "digitalproduct188@users.noreply.github.com"
 git config maintenance.auto false
 git config gc.auto 0
 
