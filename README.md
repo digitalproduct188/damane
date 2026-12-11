@@ -144,11 +144,22 @@ damane/
 
 ## 6. النشر
 
-- **Cloudflare Pages**: ارفع مجلد `damane` كاملًا (Direct Upload) → لا يحتاج build.
-- **Netlify**: اسحب المجلد إلى app.netlify.com/drop.
-- **GitHub Pages**: push للمستودع ثم Settings → Pages.
-- **نطاق**: `damane.store` (نطاق `.dz` يتطلب سجلًا تجاريًا عبر nic.dz).
-- **حزمة جاهزة**:
+**الموقع منشور الآن:** https://digitalproduct188.github.io/damane/
+(المستودع: `github.com/digitalproduct188/damane` — GitHub Pages من فرع `main`.)
+
+- **تحديث الموقع بأمر واحد:**
+  ```bash
+  bash tools/deploy.sh "وصف التغيير"
+  ```
+  ينسخ الملفات إلى مجلد staging، يعمل commit وpush بالمصادقة، ويكتمل النشر خلال ~30 ثانية.
+- **Netlify**: جاهز للاستيراد بدون أي إعداد — `netlify.toml` + `_headers` موجودان.
+  Netlify → Add new site → Import from GitHub → اختر `digitalproduct188/damane`
+  (Build command: فارغ، Publish directory: `.`). أو اسحب المجلد إلى app.netlify.com/drop.
+- **Cloudflare Pages**: ارفع `damane-site.zip` (Direct Upload) → لا يحتاج build.
+- **نطاق**: `damane.store` متاح (نطاق `.dz` يتطلب سجلًا تجاريًا عبر nic.dz).
+  بعد ربطه في GitHub Pages: أضف ملف `CNAME` يحتوي `damane.store` وحدّث الروابط في
+  `sitemap.xml` و`robots.txt` ووسوم `og:image`.
+- **حزمة جاهزة**: `damane-site.zip` (أعد بناءها بعد أي تعديل):
   ```bash
   cd damane && python3 - <<'EOF'
   import zipfile, os
@@ -158,9 +169,6 @@ damane/
           for f in fs: z.write(os.path.join(b, f), os.path.relpath(os.path.join(b, f), '.'))
   EOF
   ```
-  ثم ارفع `damane-site.zip` في Cloudflare Pages → Upload assets.
-
-بعد النشر: حدّث `damane.store` في `assets/js/config.js` و`sitemap.xml` و`robots.txt` إن غيّرت النطاق.
 
 ---
 

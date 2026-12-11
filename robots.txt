@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin/
 
-Sitemap: https://damane.store/sitemap.xml
+Sitemap: https://digitalproduct188.github.io/damane/sitemap.xml
