@@ -64,15 +64,18 @@ SHIM="$(dirname "$STAGE")/damane-git-shim"
 LIBDIR="${LD_LIBRARY_PATH:-/data/user/0/com.opencode.android/files/usr/lib}"
 mkdir -p "$SHIM"
 for f in "$REAL"/*; do ln -sf "$f" "$SHIM/$(basename "$f")" 2>/dev/null || true; done
-for n in git-remote-http git-remote-https; do
-  rm -f "$SHIM/$n"
-  cat > "$SHIM/$n" <<SH
+shim_wrap() { # $1 = اسم الملف في الشيم، $2 = الملف الحقيقي
+  rm -f "$SHIM/$1"
+  cat > "$SHIM/$1" <<SH
 #!/system/bin/sh
 export LD_LIBRARY_PATH="$LIBDIR"
-exec /system/bin/linker64 "$REAL/git-remote-http" "\$@"
+exec /system/bin/linker64 "$2" "\$@"
 SH
-  chmod 755 "$SHIM/$n"
-done
+  chmod 755 "$SHIM/$1"
+}
+shim_wrap git "$REAL/git"
+shim_wrap git-remote-http "$REAL/git-remote-http"
+shim_wrap git-remote-https "$REAL/git-remote-http"
 
 TOK="$(gh auth token)"
 GIT_EXEC_PATH="$SHIM" git -c credential.helper= push -q \

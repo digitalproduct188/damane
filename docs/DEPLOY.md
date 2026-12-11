@@ -1,6 +1,6 @@
 # نشر ضمانة — دليل سريع
 
-_آخر نشر: عبر `tools/deploy.sh` — تحقق تلقائي_
+_آخر نشر: عبر `tools/deploy.sh` _
 
 ## الرابط الحالي
 **https://digitalproduct188.github.io/damane/**
@@ -47,3 +47,5 @@ bash tools/deploy.sh "ربط Supabase"
 6. `admin/cloud.html` → دخول سحابي → تبويب «المخزون السحابي» → أضف الحسابات
 7. عند كل طلب: زر «تأكيد الدفع والتسليم» → تسليم فوري تلقائي
 change 1797002328
+
+<!-- deploy 1797004319 -->
