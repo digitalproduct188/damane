@@ -2,7 +2,7 @@
 # ============================================================
 #  ضمانة — نشر تحديثات الموقع على GitHub Pages بأمر واحد
 #  الاستعمال:  bash tools/deploy.sh "رسالة التغيير"
-#  المتطلبات: gh مسجّل الدخول + git
+#  المتطلبات: gh مسجّل الدخول + git + python3
 # ============================================================
 set -euo pipefail
 
@@ -14,42 +14,45 @@ MSG="${1:-تحديث الموقع}"
 command -v gh >/dev/null || { echo "gh غير مثبّت"; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "gh غير مسجّل: gh auth login"; exit 1; }
 
-mkdir -p "$STAGE"
-cd "$STAGE"
-if [ ! -d .git ]; then
-  git init -q -b main
-  git remote add origin "https://github.com/$REPO.git"
+if [ ! -d "$STAGE/.git" ]; then
+  TOK0="$(gh auth token)"
+  rm -rf "$STAGE"
+  git clone -q "https://x-access-token:$TOK0@github.com/$REPO.git" "$STAGE" || {
+    mkdir -p "$STAGE"; cd "$STAGE"; git init -q -b main; git remote add origin "https://github.com/$REPO.git";
+  }
 fi
+
+cd "$STAGE"
 git config user.name "Damane"
 git config user.email "digitalproduct188@users.noreply.github.com"
 git config maintenance.auto false
 git config gc.auto 0
 
-# نسخ الملفات (مع الحفاظ على .git)
-find . -maxdepth 1 -mindepth 1 ! -name .git -exec rm -rf {} +
-cd "$SRC"
-for f in *; do
-  case "$f" in
-    *.zip|.git) ;;
-    *) cp -a "$f" "$STAGE"/ ;;
-  esac
-done
-touch "$STAGE/.nojekyll"
+# نسخ الملفات (عملية python واحدة: أسرع وأخف من مئات عمليات cp)
+SRC="$SRC" STAGE="$STAGE" python3 - <<'PY'
+import os, shutil, sys
+src, dst = os.environ['SRC'], os.environ['STAGE']
+skip = {'.git', 'node_modules'}
+for name in os.listdir(src):
+    if name in skip or name.endswith('.zip'):
+        continue
+    s, d = os.path.join(src, name), os.path.join(dst, name)
+    if os.path.isdir(s) and not os.path.islink(s):
+        shutil.copytree(s, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns('*.zip'))
+    else:
+        shutil.copy2(s, d)
+open(os.path.join(dst, '.nojekyll'), 'a').close()
+print('copied', len(os.listdir(src)), 'entries')
+PY
 
-cd "$STAGE"
 git add -A
 if git diff --cached --quiet; then
   echo "لا تغييرات جديدة."
   exit 0
 fi
-git commit -q -m "$MSG" || true
+git commit -q -m "$MSG"
 
 TOK="$(gh auth token)"
-OK=0
-for i in 1 2 3; do
-  if git -c credential.helper= -c maintenance.auto=false push -q "https://x-access-token:$TOK@github.com/$REPO.git" main 2>/dev/null; then OK=1; break; fi
-  sleep 2
-done
-[ "$OK" = 1 ] || { echo "تعذّر الدفع — أعد المحاولة"; exit 1; }
+git -c credential.helper= push -q "https://x-access-token:$TOK@github.com/$REPO.git" main
 echo "✓ نُشر: https://digitalproduct188.github.io/damane/"
 echo "  (GitHub Pages يستغرق ~30 ثانية لظهور التحديث)"

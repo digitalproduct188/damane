@@ -49,3 +49,4 @@ bash tools/deploy.sh "ربط Supabase"
 change 1797002328
 _test 1797002727_
 _x 1797002830_
+_y 1797002928_
