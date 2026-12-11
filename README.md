@@ -131,6 +131,13 @@ damane/
 >   --ref <project-ref> --email you@example.com --password 'كلمة-قوية' --write-config
 > ```
 
+### الحالة الحالية: مربوط ✅
+- المشروع: `kvfcituqdfivnrgbpoca` — `https://kvfcituqdfivnrgbpoca.supabase.co`
+- المخطط منفّذ بالكامل (14 جدولًا + 10 دوال + RLS + Storage bucketين).
+- مستخدم المدير: `digitalproduct188@gmail.com` بدور `owner` في `profiles`.
+- تم اختبار الدورة كاملة: طلب من الزائر → `confirm_and_deliver` → ظهور بيانات الاشتراك في `track_order`.
+- تسجيل الدخول للوحة السحابية: `admin/cloud.html` بنفس بريد/كلمة سر Supabase.
+
 الدوال الجاهزة: `create_order` (ينشئ الطلب + العميل + البنود)، `attach_proof` (إيصال من صفحة العميل)،
 `deliver_order` (تسليم تلقائي من المخزون)، `confirm_and_deliver` (تأكيد الدفع + التسليم بضغطة واحدة)،
 `cloud_stock_summary`، `track_order`، `dashboard_stats`.

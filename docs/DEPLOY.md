@@ -57,3 +57,10 @@ python3 tools/supabase-setup.py --ref <project-ref> \
 ```
 ينفّذ المخطط، ينشئ مستخدم Auth ويؤكّده، يضبط دوره `owner`، ويضع المفتاحين في `config.js`.
 
+### الحالة: مربوط ويعمل ✅
+- المشروع: `kvfcituqdfivnrgbpoca` — `https://kvfcituqdfivnrgbpoca.supabase.co`
+- `config.js` يحتوي URL + anon key على الموقعين.
+- 14 جدولًا، 10 دوال، RLS على كل الجداول، وBucketان (`products`, `proofs`).
+- اختبار حقيقي: `create_order` (زائر) → `confirm_and_deliver` (owner) → `track_order` يعرض بيانات الاشتراك.
+- تسجيل الدخول: `admin/cloud.html` ببريد Supabase وكلمة السر.
+
