@@ -18,6 +18,7 @@
   import { $, esc, money, statusBadge, toast, timeAgo, dateAr, payLabel, modal } from '../assets/js/ui.js';
   import { isCloud, CONFIG } from '../assets/js/config.js';
   import { AdminAPI } from '../assets/js/cloud-admin.js';
+  import { Data } from '../assets/js/store.js';
 
   const app = $('#app');
 
@@ -104,6 +105,7 @@
   let status = '';
   let q = '';
   let all = [];
+  let view = 'orders';
   const TABS = [['', 'الكل'], ['pending', 'بانتظار الدفع'], ['paid', 'مدفوع'], ['awaiting_stock', 'بانتظار التزويد'], ['delivered', 'مُسلَّم'], ['cancelled', 'ملغي']];
 
   async function load() {
@@ -120,6 +122,7 @@
   }
 
   function render() {
+    if (view === 'stock') return renderStock();
     const list = all.filter((o) => (!status || o.status === status) &&
       (!q || (o.no + ' ' + o.name + ' ' + o.phone).toLowerCase().includes(q.toLowerCase())));
     const revenue = all.filter((o) => ['paid', 'delivered'].includes(o.status)).reduce((s, o) => s + o.total, 0);
@@ -135,6 +138,11 @@
           <input class="input" id="cq" placeholder="رقم، اسم، هاتف…" value="${esc(q)}" style="width:190px">
           <button class="btn btn-primary btn-sm" id="refresh">تحديث ⟳</button>
         </div>
+      </div>
+
+      <div class="tabs mb16">
+        <button class="pill active" data-v="orders">الطلبات</button>
+        <button class="pill" data-v="stock">المخزون السحابي 🔑</button>
       </div>
 
       <div class="kpi-grid mb16">
@@ -167,7 +175,7 @@
                 <td class="tiny">${payLabel(o.payment_method)}${o.proof ? '<div><span class="badge badge-green" style="font-size:9.5px">إيصال ✓</span></div>' : ''}</td>
                 <td>${statusBadge(o.status)}</td>
                 <td class="t-actions">
-                  ${o.status === 'pending' ? `<button class="btn btn-xs btn-primary" data-pay="${o.id}">تأكيد الدفع</button>` : ''}
+                  ${o.status === 'pending' ? `<button class="btn btn-xs btn-primary" data-pay="${o.id}">تأكيد الدفع والتسليم</button>` : ''}
                   ${['paid', 'awaiting_stock'].includes(o.status) ? `<button class="btn btn-xs btn-primary" data-deliver="${o.id}">تسليم</button>` : ''}
                   <button class="btn btn-xs" data-open="${o.id}">فتح</button>
                 </td>
@@ -179,13 +187,15 @@
 
     $('#refresh').onclick = load;
     $('#cq').oninput = (e) => { q = e.target.value; render(); };
+    document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
     document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { status = b.dataset.s; render(); });
 
     document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openOrder(b.dataset.open));
     document.querySelectorAll('[data-pay]').forEach(b => b.onclick = async () => {
-      if (!confirm('تأكيد استلام الدفع لهذا الطلب؟')) return;
-      try { await AdminAPI.setOrderStatus(b.dataset.pay, 'paid', 'تم تأكيد الدفع'); toast('تم تأكيد الدفع ✓'); load(); }
-      catch (e) { toast(e.message, 'err'); }
+      if (!confirm('تأكيد استلام الدفع وتسليم بيانات الاشتراك تلقائيًا؟')) return;
+      const btn = b; btn.disabled = true; btn.textContent = 'جارٍ…';
+      try { await confirmDeliver(b.dataset.pay); load(); }
+      catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = 'تأكيد الدفع والتسليم'; }
     });
     document.querySelectorAll('[data-deliver]').forEach(b => b.onclick = async () => {
       try {
@@ -195,6 +205,123 @@
         load();
       } catch (e) { toast(e.message, 'err'); }
     });
+  }
+
+  async function confirmDeliver(id) {
+    let r;
+    try {
+      r = await AdminAPI.confirmAndDeliver(id);
+    } catch {
+      // توافق مع مشروع لم يُحدَّث بعد: تأكيد الدفع فقط
+      await AdminAPI.setOrderStatus(id, 'paid', 'تم تأكيد الدفع');
+      toast('تم تأكيد الدفع ✓ — أعد تنفيذ sql/schema.sql لتفعيل التسليم بضغطة واحدة');
+      return;
+    }
+    if (r && r.ok && r.delivered) toast('تم تأكيد الدفع والتسليم التلقائي ✓');
+    else if (r && r.ok) toast('تم تأكيد الدفع — ' + (r.error || 'المخزون غير كافٍ') + ' أضف بيانات في «المخزون السحابي».', 'err');
+    else toast((r && r.error) || 'تعذّر تأكيد الدفع', 'err');
+  }
+
+  /* ---------- المخزون السحابي (يُدار من أي جهاز) ---------- */
+  let stockSku = '';
+  let summ = [];
+
+  async function renderStock() {
+    const prods = Data.products.list({});
+    if (!stockSku) stockSku = (prods[0] && prods[0].slug) || '';
+    const nav = `
+      <div class="tabs mb16">
+        <button class="pill" data-v="orders">الطلبات</button>
+        <button class="pill active" data-v="stock">المخزون السحابي 🔑</button>
+      </div>`;
+    $('#body').innerHTML = `
+      <div class="row-between wrap mb16">
+        <div>
+          <h1 style="font-size:20px">المخزون السحابي</h1>
+          <p class="muted small">بيانات الاشتراكات التي تُسلَّم تلقائيًا للعملاء — من أي جهاز.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" id="srefresh">تحديث ⟳</button>
+      </div>
+      ${nav}
+      <div class="card mb16">
+        <b class="small">إضافة بيانات اشتراك</b>
+        <div class="grid mt8" style="grid-template-columns:1fr 1.4fr;gap:12px;align-items:start">
+          <div>
+            <label class="label">المنتج (SKU)</label>
+            <input class="input" id="ssku" list="skulist" value="${esc(stockSku)}" dir="ltr" placeholder="netflix">
+            <datalist id="skulist">
+              ${prods.map(p => `<option value="${esc(p.slug)}">${esc(p.name)}</option>`).join('')}
+            </datalist>
+            <label class="label mt8">باقة/ملاحظة</label>
+            <p class="hint">سطر لكل حساب بالشكل: <span dir="ltr">email | password | note</span></p>
+          </div>
+          <div>
+            <label class="label">بيانات الحسابات</label>
+            <textarea class="input" id="slines" rows="5" dir="ltr"
+              placeholder="user1@mail.com | Pass123 | حساب 1 شهر&#10;user2@mail.com | Pass456"></textarea>
+          </div>
+        </div>
+        <div class="row mt12">
+          <button class="btn btn-primary btn-sm" id="sadd">إضافة للمخزون</button>
+          <span class="tiny muted">تُستهلك البيانات تلقائيًا عند تأكيد الدفع.</span>
+        </div>
+      </div>
+      <div class="card" id="slist"><div class="empty">جارٍ التحميل…</div></div>`;
+
+    document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+    $('#srefresh').onclick = () => loadStock();
+    $('#sadd').onclick = async () => {
+      const btn = $('#sadd'); btn.disabled = true;
+      try {
+        const sku = $('#ssku').value.trim();
+        const n = await AdminAPI.addStock(sku, $('#slines').value);
+        if (!n) toast('أدخل سطرًا واحدًا على الأقل', 'err');
+        else { toast('أُضيف ' + n + ' حساب إلى المخزون ✓'); $('#slines').value = ''; stockSku = sku; }
+        await loadStock();
+      } catch (e) { toast(e.message, 'err'); }
+      btn.disabled = false;
+    };
+    await loadStock();
+  }
+
+  async function loadStock() {
+    try {
+      summ = await AdminAPI.stockSummary();
+      const rows = stockSku ? await AdminAPI.stock(stockSku) : [];
+      const nameOf = (sku) => (Data.products.list({}).find(p => p.slug === sku) || {}).name || sku;
+      const avail = rows.filter(r => !r.used);
+      $('#slist').innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>SKU</th><th>الإجمالي</th><th>متاح</th><th></th></tr></thead>
+            <tbody>
+              ${summ.map(s => `<tr>
+                <td><b class="small" dir="ltr">${esc(s.sku)}</b><div class="tiny muted">${esc(nameOf(s.sku))}</div></td>
+                <td>${s.total}</td>
+                <td><span class="badge ${s.available > 0 ? 'badge-green' : 'badge-amber'}">${s.available}</span></td>
+                <td><button class="btn btn-xs" data-pick="${esc(s.sku)}">عرض</button></td>
+              </tr>`).join('') || `<tr><td colspan="4"><div class="empty">المخزون السحابي فارغ — أضف أول حساب من الأعلى</div></td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div class="divider mt16"></div>
+        <b class="small">حسابات «${esc(stockSku || '—')}» — المتاح ${avail.length}</b>
+        <div class="mt8">
+          ${rows.length ? rows.map(r => `<div class="row-between card card-flat mb8" style="padding:10px 12px">
+            <span class="small" dir="ltr" style="overflow:auto">${esc(r.email)} : ${esc(r.password)}</span>
+            ${r.used ? '<span class="badge badge-green tiny">مُستعمل</span>'
+                     : `<button class="btn btn-xs btn-danger" data-del="${r.id}">حذف</button>`}
+          </div>`).join('') : '<p class="muted small">لا حسابات لهذا المنتج بعد.</p>'}
+        </div>`;
+      document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { stockSku = b.dataset.pick; $('#ssku').value = stockSku; loadStock(); });
+      document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+        if (!confirm('حذف هذا الحساب من المخزون؟')) return;
+        try { await AdminAPI.removeStock(b.dataset.del); toast('حُذف'); loadStock(); }
+        catch (e) { toast(e.message, 'err'); }
+      });
+    } catch (e) {
+      $('#slist').innerHTML = `<b>تعذّر تحميل المخزون</b><p class="small muted mt8">${esc(e.message)}</p>`;
+    }
   }
 
   function openOrder(id) {
@@ -234,7 +361,7 @@
         <div class="row mt16">
           <a class="btn btn-sm" target="_blank" rel="noopener"
              href="https://wa.me/213${esc(String(o.phone).replace(/^0/, ''))}?text=${encodeURIComponent('مرحبًا ' + o.name + '، بخصوص طلبك ' + o.no + ' من ضمانة…')}">واتساب</a>
-          ${o.status === 'pending' ? `<button class="btn btn-sm btn-primary" id="mpay">تأكيد الدفع</button>` : ''}
+          ${o.status === 'pending' ? `<button class="btn btn-sm btn-primary" id="mpay">تأكيد الدفع والتسليم</button>` : ''}
           ${['paid', 'awaiting_stock'].includes(o.status) ? `<button class="btn btn-sm btn-primary" id="mdeliver">تسليم تلقائي</button>` : ''}
         </div>`,
       footer: `<button class="btn btn-ghost" id="mclose">إغلاق</button>`,
@@ -242,7 +369,7 @@
         root.querySelector('#mclose').onclick = close;
         const mp = root.querySelector('#mpay');
         if (mp) mp.onclick = async () => {
-          try { await AdminAPI.setOrderStatus(o.id, 'paid', 'تم تأكيد الدفع'); close(); toast('تم تأكيد الدفع'); load(); }
+          try { close(); await confirmDeliver(o.id); load(); }
           catch (e) { toast(e.message, 'err'); }
         };
         const md = root.querySelector('#mdeliver');

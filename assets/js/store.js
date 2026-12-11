@@ -217,7 +217,7 @@ const orders = {
       const price = plan ? plan.price : product ? product.price : 0;
       const qty = Math.max(1, money0(it.qty));
       subtotal += price * qty;
-      return { ...it, qty, price, name: product ? product.name : '', plan_label: plan ? plan.label : '' };
+      return { ...it, qty, price, name: product ? product.name : '', slug: product ? product.slug : '', plan_label: plan ? plan.label : '' };
     });
     let discount = 0, couponRow = null;
     if (coupon) {

@@ -62,7 +62,8 @@ create table if not exists public.product_plans (
 -- ============ 3. المخزون الرقمي (سري) ============
 create table if not exists public.digital_stock (
   id          uuid primary key default gen_random_uuid(),
-  product_id  uuid not null references public.products on delete cascade,
+  product_id  uuid references public.products on delete cascade,
+  sku         text default '',
   email       text not null,
   password    text not null,
   note        text default '',
@@ -71,7 +72,12 @@ create table if not exists public.digital_stock (
   used_at     timestamptz,
   created_at  timestamptz default now()
 );
+-- ترقية قواعد البيانات القديمة (v1.0 → v1.1): المخزون بالمُعرّف النصي sku
+alter table public.digital_stock add column if not exists sku text default '';
+alter table public.digital_stock alter column product_id drop not null;
+
 create index if not exists digital_stock_avail on public.digital_stock (product_id) where used = false;
+create index if not exists digital_stock_sku_avail on public.digital_stock (sku) where used = false;
 
 -- ============ 4. العملاء ============
 create table if not exists public.customers (
@@ -124,11 +130,15 @@ create table if not exists public.order_items (
   order_id    uuid not null references public.orders on delete cascade,
   product_id  uuid references public.products on delete set null,
   plan_id     uuid references public.product_plans on delete set null,
+  sku         text default '',
   name        text not null,
   plan_label  text default '',
   qty         integer not null default 1,
   price       numeric(12,2) not null default 0
 );
+
+-- ترقية: ربط عنصر الطلب بالمنتج عبر sku (للأنظمة المنشأة سابقًا)
+alter table public.order_items add column if not exists sku text default '';
 
 -- ============ 6. الكوبونات والمصاريف والإعدادات ============
 create table if not exists public.coupons (
@@ -307,10 +317,11 @@ begin
   returning id into v_order;
 
   for v_item in select * from jsonb_array_elements(payload->'items') loop
-    insert into order_items (order_id, product_id, plan_id, name, plan_label, qty, price)
+    insert into order_items (order_id, product_id, plan_id, sku, name, plan_label, qty, price)
     values (v_order,
             nullif(v_item->>'product_id','')::uuid,
             nullif(v_item->>'plan_id','')::uuid,
+            coalesce(v_item->>'sku',''),
             coalesce(v_item->>'name','منتج'),
             coalesce(v_item->>'plan_label',''),
             coalesce((v_item->>'qty')::int, 1),
@@ -347,18 +358,41 @@ declare
   v_deliv  jsonb := '[]'::jsonb;
   v_creds  jsonb;
   v_need   int;
+  v_avail  int;
 begin
   if not public.is_staff() then
     return jsonb_build_object('ok', false, 'error', 'غير مصرح');
   end if;
 
+  -- 1) التحقق من كفاية المخزون قبل استهلاك أي بيانات
+  for v_item in select * from order_items where order_id = p_order loop
+    select count(*) into v_avail
+      from digital_stock
+     where used = false
+       and (
+         (coalesce(v_item.sku, '') <> '' and sku = v_item.sku)
+         or (coalesce(v_item.sku, '') = '' and v_item.product_id is not null and product_id = v_item.product_id)
+       );
+
+    if v_avail < v_item.qty then
+      update orders set status = 'awaiting_stock', updated_at = now() where id = p_order;
+      return jsonb_build_object('ok', false, 'error', 'مخزون غير كافٍ: ' || v_item.name,
+                                'missing', v_item.qty - v_avail, 'sku', coalesce(v_item.sku, ''));
+    end if;
+  end loop;
+
+  -- 2) الاستهلاك والتسليم
   for v_item in select * from order_items where order_id = p_order loop
     v_need := v_item.qty;
     v_creds := '[]'::jsonb;
 
     for v_stock in
       select * from digital_stock
-      where product_id = v_item.product_id and used = false
+      where used = false
+        and (
+          (coalesce(v_item.sku, '') <> '' and sku = v_item.sku)
+          or (coalesce(v_item.sku, '') = '' and v_item.product_id is not null and product_id = v_item.product_id)
+        )
       order by created_at
       for update skip locked
       limit v_need
@@ -375,6 +409,10 @@ begin
       return jsonb_build_object('ok', false, 'error', 'مخزون غير كافٍ: ' || v_item.name);
     end if;
 
+    insert into order_deliveries (order_id, item, email, password)
+    select p_order, v_item.name, (c->>'email'), (c->>'password')
+      from jsonb_array_elements(v_creds) c;
+
     v_deliv := v_deliv || jsonb_build_object(
       'name', v_item.name, 'plan', v_item.plan_label, 'qty', v_item.qty, 'creds', v_creds);
   end loop;
@@ -388,6 +426,46 @@ begin
 
   return jsonb_build_object('ok', true);
 end $$;
+
+-- تأكيد الدفع + التسليم التلقائي بضغطة واحدة (موظفون فقط)
+create or replace function public.confirm_and_deliver(p_order uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v jsonb;
+begin
+  if not public.is_staff() then
+    return jsonb_build_object('ok', false, 'error', 'غير مصرح');
+  end if;
+
+  update orders
+     set status = 'paid', payment_status = 'paid', updated_at = now(),
+         timeline = coalesce(timeline,'[]'::jsonb) || jsonb_build_array(
+           jsonb_build_object('at', now(), 'status','paid','note','تم تأكيد الدفع'))
+   where id = p_order and status in ('pending','paid','awaiting_stock');
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'هذا الطلب غير قابل للتأكيد');
+  end if;
+
+  v := public.deliver_order(p_order);
+  return jsonb_build_object('ok', true, 'paid', true,
+                            'delivered', coalesce((v->>'ok')::boolean, false),
+                            'error', coalesce(v->>'error', ''));
+end $$;
+
+-- ملخّص المخزون السحابي حسب الـSKU (موظفون فقط)
+create or replace function public.cloud_stock_summary()
+returns jsonb
+language sql security definer set search_path = public as $$
+  select case when public.is_staff() then coalesce(jsonb_agg(x order by x->>'sku'), '[]'::jsonb) else '[]'::jsonb end
+  from (
+    select jsonb_build_object('sku', coalesce(nullif(sku,''), 'بدون-معرّف'),
+                              'total', count(*),
+                              'available', count(*) filter (where not used)) as x
+      from digital_stock
+     group by coalesce(nullif(sku,''), 'بدون-معرّف')
+  ) t;
+$$;
 
 -- تتبع الطلب للعميل (بدون كشف بيانات العملاء)
 create or replace function public.track_order(p_no text, p_phone text)

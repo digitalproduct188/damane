@@ -148,6 +148,7 @@ export const SB = {
             product_id: /^[0-9a-f-]{36}$/i.test(i.product_id || '') ? i.product_id : null,
             plan_id: /^[0-9a-f-]{36}$/i.test(i.plan_id || '') ? i.plan_id : null,
             name: i.name, plan_label: i.plan_label || '',
+            sku: i.slug || i.sku || '',
             qty: i.qty, price: i.price,
           })),
         },

@@ -75,14 +75,14 @@ export const AdminAPI = {
   },
 
   /* ============== مخزون ============== */
-  async stock(productId) {
-    const q = productId ? '&product_id=eq.' + encodeURIComponent(productId) : '';
+  async stock(sku) {
+    const q = sku ? '&sku=eq.' + encodeURIComponent(sku) : '';
     return await req('/rest/v1/digital_stock?select=*&order=used.asc,created_at.desc' + q, { admin: true }) || [];
   },
-  async addStock(productId, lines) {
+  async addStock(sku, lines) {
     const rows = String(lines).split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
       const parts = line.split(/[|,;\t]/).map((x) => x.trim());
-      return { product_id: productId, email: parts[0] || '', password: parts[1] || '', note: parts[2] || '' };
+      return { sku, product_id: null, email: parts[0] || '', password: parts[1] || '', note: parts[2] || '' };
     });
     if (!rows.length) return 0;
     await req('/rest/v1/digital_stock', { method: 'POST', admin: true, body: rows });
@@ -90,6 +90,10 @@ export const AdminAPI = {
   },
   async removeStock(id) {
     await req('/rest/v1/digital_stock?id=eq.' + id, { method: 'DELETE', admin: true });
+  },
+  async stockSummary() {
+    try { return await req('/rest/v1/rpc/cloud_stock_summary', { method: 'POST', admin: true, body: {} }) || []; }
+    catch { return []; }
   },
 
   /* ============== طلبات ============== */
@@ -120,6 +124,9 @@ export const AdminAPI = {
   },
   async deliverOrder(id) {
     return await req('/rest/v1/rpc/deliver_order', { method: 'POST', admin: true, body: { p_order: id } });
+  },
+  async confirmAndDeliver(id) {
+    return await req('/rest/v1/rpc/confirm_and_deliver', { method: 'POST', admin: true, body: { p_order: id } });
   },
 
   /* ============== العملاء ============== */
