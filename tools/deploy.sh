@@ -17,9 +17,11 @@ gh auth status >/dev/null 2>&1 || { echo "gh غير مسجّل: gh auth login"; 
 if [ ! -d "$STAGE/.git" ]; then
   TOK0="$(gh auth token)"
   rm -rf "$STAGE"
-  git clone -q "https://x-access-token:$TOK0@github.com/$REPO.git" "$STAGE" || {
-    mkdir -p "$STAGE"; cd "$STAGE"; git init -q -b main; git remote add origin "https://github.com/$REPO.git";
-  }
+  if ! git clone -q "https://x-access-token:$TOK0@github.com/$REPO.git" "$STAGE" 2>/dev/null; then
+    mkdir -p "$STAGE"; cd "$STAGE"
+    git init -q -b main
+    git remote add origin "https://github.com/$REPO.git"
+  fi
 fi
 
 cd "$STAGE"
@@ -30,7 +32,7 @@ git config gc.auto 0
 
 # نسخ الملفات (عملية python واحدة: أسرع وأخف من مئات عمليات cp)
 SRC="$SRC" STAGE="$STAGE" python3 - <<'PY'
-import os, shutil, sys
+import os, shutil
 src, dst = os.environ['SRC'], os.environ['STAGE']
 skip = {'.git', 'node_modules'}
 for name in os.listdir(src):
@@ -52,15 +54,28 @@ if git diff --cached --quiet; then
 fi
 git commit -q -m "$MSG"
 
+# ------------------------------------------------------------
+#  شيم لـ git-remote-https:
+#  أندرويد يمنع تنفيذ الملفات داخل بيانات التطبيق مباشرة، لذا
+#  git يفشل في تشغيل helper الـHTTPS. نصنع نسخًا تمرّ بـlinker64.
+# ------------------------------------------------------------
+REAL="$(git --exec-path)"
+SHIM="$(dirname "$STAGE")/damane-git-shim"
+LIBDIR="${LD_LIBRARY_PATH:-/data/user/0/com.opencode.android/files/usr/lib}"
+mkdir -p "$SHIM"
+for f in "$REAL"/*; do ln -sf "$f" "$SHIM/$(basename "$f")" 2>/dev/null || true; done
+for n in git-remote-http git-remote-https; do
+  rm -f "$SHIM/$n"
+  cat > "$SHIM/$n" <<SH
+#!/system/bin/sh
+export LD_LIBRARY_PATH="$LIBDIR"
+exec /system/bin/linker64 "$REAL/git-remote-http" "\$@"
+SH
+  chmod 755 "$SHIM/$n"
+done
+
 TOK="$(gh auth token)"
-# الدفع من سكربت فرعي: بعض البيئات (Android/sandbox) تمنع git من تشغيل
-# git-remote-https مباشرة داخل سكربت طويل، بينما تعمل من سكربت مستقل.
-cat > "$STAGE/.push.sh" <<PUSH
-cd "$STAGE"
-git -c credential.helper= push -q "https://x-access-token:$TOK@github.com/$REPO.git" main
-PUSH
-bash "$STAGE/.push.sh" </dev/null
-rm -f "$STAGE/.push.sh"
+GIT_EXEC_PATH="$SHIM" git -c credential.helper= push -q \
+  "https://x-access-token:$TOK@github.com/$REPO.git" main </dev/null
 echo "✓ نُشر: https://digitalproduct188.github.io/damane/"
-echo "  (GitHub Pages يستغرق ~30 ثانية لظهور التحديث)"
 echo "  (GitHub Pages يستغرق ~30 ثانية لظهور التحديث)"
