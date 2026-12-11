@@ -53,8 +53,14 @@ fi
 git commit -q -m "$MSG"
 
 TOK="$(gh auth token)"
-# ملاحظة: </dev/null ضروري في هذه البيئة (stdin مغلق يمنع git من تشغيل helper)
-git -c credential.helper= push -q "https://x-access-token:$TOK@github.com/$REPO.git" main </dev/null
+# الدفع من سكربت فرعي: بعض البيئات (Android/sandbox) تمنع git من تشغيل
+# git-remote-https مباشرة داخل سكربت طويل، بينما تعمل من سكربت مستقل.
+cat > "$STAGE/.push.sh" <<PUSH
+cd "$STAGE"
+git -c credential.helper= push -q "https://x-access-token:$TOK@github.com/$REPO.git" main
+PUSH
+bash "$STAGE/.push.sh" </dev/null
+rm -f "$STAGE/.push.sh"
 echo "✓ نُشر: https://digitalproduct188.github.io/damane/"
 echo "  (GitHub Pages يستغرق ~30 ثانية لظهور التحديث)"
 echo "  (GitHub Pages يستغرق ~30 ثانية لظهور التحديث)"
