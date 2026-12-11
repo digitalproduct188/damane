@@ -1,6 +1,9 @@
 /* ============================================================
    البيانات التجريبية — تُحمَّل مرة واحدة عند أول تشغيل
+   قيم الدعم والدفع تأتي من config.js (مصدر واحد).
    ============================================================ */
+import { CONFIG } from './config.js';
+
 const now = Date.now();
 const day = 86400000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -161,15 +164,15 @@ export function seedData() {
       store_name: 'ضمانة',
       store_lat: 'DAMANE',
       tagline: 'اشتراكاتك الرقمية… بضمانة',
-      phone: '0555 00 00 00',
-      whatsapp: '213555000000',
+      phone: CONFIG.supportPhone,
+      whatsapp: CONFIG.whatsapp,
       currency: 'دج',
       announcement: 'توصيل فوري للاشتراكات — ضمان طوال المدة — دعم 7/24',
       pixel_meta: '',
       pixel_tiktok: '',
-      ccp: '0012345678 clé 45',
-      baridimob: '00799999001234567890',
-      usdt: 'TQ5dm...',
+      ccp: CONFIG.payment.ccp,
+      baridimob: CONFIG.payment.baridimob,
+      usdt: CONFIG.payment.usdt,
       auto_deliver: true,
     },
   };

@@ -24,11 +24,15 @@ export const CONFIG = {
     anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt2ZmNpdHVxZGZpdm5yZ2Jwb2NhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTQwNTcsImV4cCI6MjExMjU3MDA1N30.xlizwPoxPiQsVkYAbGkFuMw6Kk31vzctkgcudyzkUnk',
   },
 
-  /* ---- طرق الدفع ---- */
+  /* ---- طرق الدفع ----
+     هذه القيم هي المصدر الوحيد: تُستخدم في صفحة الدفع تلقائيًا،
+     وتُحدّث أي نسخة قديمة محفوظة في المتصفح.
+  */
   payment: {
-    ccp: '0012345678 clé 45',
-    baridimob: '00799999001234567890',
-    usdt: 'TQ5...',
+    ccp: '0017493873 clé 49',
+    baridimob: '00799999001749387349',
+    usdt: 'TPpfsyXVCF2CE9p22GR3GqPThKpkEBPak7',
+    usdtNetwork: 'TRC20',
   },
 
   /* ---- الشحن / التوصيل ---- */

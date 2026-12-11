@@ -2,6 +2,7 @@
    طبقة البيانات — تعمل محليًا (localStorage) ومهيّأة لـ Supabase
    ============================================================ */
 import { seedData } from './seed.js';
+import { CONFIG } from './config.js';
 
 const KEY = 'damane_db_v1';
 const listeners = new Set();
@@ -11,11 +12,41 @@ const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 9) + Date.now()
 const nowIso = () => new Date().toISOString();
 const money0 = (n) => Math.round(Number(n) || 0);
 
+/* قيم الدفع والاتصال: config.js هو المصدر الوحيد.
+   أي متصفح ما زال يحمل القيم الافتراضية القديمة يُحدَّث تلقائيًا. */
+const LEGACY = {
+  ccp: ['0012345678 clé 45'],
+  baridimob: ['00799999001234567890'],
+  usdt: ['TQ5...', 'TQ5dm...'],
+  phone: ['0555 00 00 00'],
+  whatsapp: ['213555000000'],
+};
+const FROM_CONFIG = {
+  ccp: CONFIG.payment.ccp,
+  baridimob: CONFIG.payment.baridimob,
+  usdt: CONFIG.payment.usdt,
+  phone: CONFIG.supportPhone,
+  whatsapp: CONFIG.whatsapp,
+};
+function syncSettings(d) {
+  if (!d || !d.settings) return false;
+  let changed = false;
+  for (const k of Object.keys(FROM_CONFIG)) {
+    const cur = String(d.settings[k] || '').trim();
+    if (!cur || (LEGACY[k] || []).includes(cur)) { d.settings[k] = FROM_CONFIG[k]; changed = true; }
+  }
+  return changed;
+}
+
 function load() {
   if (db) return db;
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { db = JSON.parse(raw); return db; }
+    if (raw) {
+      db = JSON.parse(raw);
+      if (syncSettings(db)) persist();
+      return db;
+    }
   } catch (e) { console.warn('[store] قراءة فاشلة', e); }
   db = seedData();
   persist();
