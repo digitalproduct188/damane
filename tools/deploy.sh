@@ -53,6 +53,8 @@ fi
 git commit -q -m "$MSG"
 
 TOK="$(gh auth token)"
-git -c credential.helper= push -q "https://x-access-token:$TOK@github.com/$REPO.git" main
+# ملاحظة: </dev/null ضروري في هذه البيئة (stdin مغلق يمنع git من تشغيل helper)
+git -c credential.helper= push -q "https://x-access-token:$TOK@github.com/$REPO.git" main </dev/null
 echo "✓ نُشر: https://digitalproduct188.github.io/damane/"
+echo "  (GitHub Pages يستغرق ~30 ثانية لظهور التحديث)"
 echo "  (GitHub Pages يستغرق ~30 ثانية لظهور التحديث)"
