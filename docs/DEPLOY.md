@@ -49,3 +49,5 @@ bash tools/deploy.sh "ربط Supabase"
 change 1797002328
 
 <!-- deploy 1797004319 -->
+
+<!-- d2 1797004404 -->
