@@ -20,8 +20,8 @@ export const CONFIG = {
      anonKey: eyJhbGci... (anon public فقط، أبدًا service_role)
   */
   supabase: {
-    url: '',
-    anonKey: '',
+    url: 'https://kvfcituqdfivnrgbpoca.supabase.co',
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt2ZmNpdHVxZGZpdm5yZ2Jwb2NhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTQwNTcsImV4cCI6MjExMjU3MDA1N30.xlizwPoxPiQsVkYAbGkFuMw6Kk31vzctkgcudyzkUnk',
   },
 
   /* ---- طرق الدفع ---- */

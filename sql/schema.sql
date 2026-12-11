@@ -416,6 +416,20 @@ language sql security definer set search_path = public as $$
   ) t;
 $$;
 
+-- Customer order tracking by phone (account page, no login).
+create or replace function public.track_orders_by_phone(p_phone text)
+returns jsonb
+language sql security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'no', o.no, 'status', o.status, 'total', o.total,
+    'created_at', o.created_at, 'delivery', o.delivery,
+    'items', (select jsonb_agg(jsonb_build_object('name', i.name, 'plan', i.plan_label, 'qty', i.qty))
+              from order_items i where i.order_id = o.id)
+  ) order by o.created_at desc), '[]'::jsonb)
+  from orders o
+  where o.phone = p_phone;
+$$;
+
 -- Customer order tracking (does not expose customer records).
 create or replace function public.track_order(p_no text, p_phone text)
 returns jsonb
@@ -529,6 +543,31 @@ create policy p_settings_write on public.settings for all using (public.is_manag
 -- Delivery log.
 drop policy if exists p_deliv on public.order_deliveries;
 create policy p_deliv on public.order_deliveries for all using (public.is_staff()) with check (public.is_staff());
+
+-- ---------- Privileges ----------
+-- Tables created through the Management API do not inherit Supabase's default
+-- grants, so grant them explicitly. RLS still restricts every row.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+grant execute on all functions in schema public to anon, authenticated;
+
+alter default privileges in schema public
+  grant select, insert, update, delete on tables to anon, authenticated;
+alter default privileges in schema public
+  grant usage, select on sequences to anon, authenticated;
+alter default privileges in schema public
+  grant execute on functions to anon, authenticated;
+
+-- Supabase revokes EXECUTE on new functions by default, so grant it explicitly too.
+grant execute on function public.create_order(jsonb) to anon, authenticated;
+grant execute on function public.attach_proof(text, text, text) to anon, authenticated;
+grant execute on function public.track_order(text, text) to anon, authenticated;
+grant execute on function public.track_orders_by_phone(text) to anon, authenticated;
+grant execute on function public.deliver_order(uuid) to authenticated;
+grant execute on function public.confirm_and_deliver(uuid) to authenticated;
+grant execute on function public.cloud_stock_summary() to authenticated;
+grant execute on function public.dashboard_stats() to authenticated;
 
 -- ---------- Storage buckets: product images and payment receipts ----------
 insert into storage.buckets (id, name, public) values ('products', 'products', true)

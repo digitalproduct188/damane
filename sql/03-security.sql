@@ -85,6 +85,31 @@ create policy p_settings_write on public.settings for all using (public.is_manag
 drop policy if exists p_deliv on public.order_deliveries;
 create policy p_deliv on public.order_deliveries for all using (public.is_staff()) with check (public.is_staff());
 
+-- ---------- Privileges ----------
+-- Tables created through the Management API do not inherit Supabase's default
+-- grants, so grant them explicitly. RLS still restricts every row.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+grant execute on all functions in schema public to anon, authenticated;
+
+alter default privileges in schema public
+  grant select, insert, update, delete on tables to anon, authenticated;
+alter default privileges in schema public
+  grant usage, select on sequences to anon, authenticated;
+alter default privileges in schema public
+  grant execute on functions to anon, authenticated;
+
+-- Supabase revokes EXECUTE on new functions by default, so grant it explicitly too.
+grant execute on function public.create_order(jsonb) to anon, authenticated;
+grant execute on function public.attach_proof(text, text, text) to anon, authenticated;
+grant execute on function public.track_order(text, text) to anon, authenticated;
+grant execute on function public.track_orders_by_phone(text) to anon, authenticated;
+grant execute on function public.deliver_order(uuid) to authenticated;
+grant execute on function public.confirm_and_deliver(uuid) to authenticated;
+grant execute on function public.cloud_stock_summary() to authenticated;
+grant execute on function public.dashboard_stats() to authenticated;
+
 -- ---------- Storage buckets: product images and payment receipts ----------
 insert into storage.buckets (id, name, public) values ('products', 'products', true)
   on conflict (id) do update set public = true;
