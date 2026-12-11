@@ -45,6 +45,11 @@ fi
 git commit -q -m "$MSG" || true
 
 TOK="$(gh auth token)"
-git -c credential.helper= -c maintenance.auto=false push -q "https://x-access-token:$TOK@github.com/$REPO.git" main
+OK=0
+for i in 1 2 3; do
+  if git -c credential.helper= -c maintenance.auto=false push -q "https://x-access-token:$TOK@github.com/$REPO.git" main 2>/dev/null; then OK=1; break; fi
+  sleep 2
+done
+[ "$OK" = 1 ] || { echo "تعذّر الدفع — أعد المحاولة"; exit 1; }
 echo "✓ نُشر: https://digitalproduct188.github.io/damane/"
 echo "  (GitHub Pages يستغرق ~30 ثانية لظهور التحديث)"
