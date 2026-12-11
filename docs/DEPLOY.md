@@ -1,30 +1,26 @@
 # نشر ضمانة — دليل سريع
 
-_آخر نشر: عبر `tools/deploy.sh` _
+_آخر نشر: عبر `tools/deploy-netlify.sh` + `tools/deploy.sh`_
 
-## الرابط الحالي
-**https://digitalproduct188.github.io/damane/**
-
+## الروابط
+- **الأساسي (Netlify):** https://damane.netlify.app/
+- **مرآة (GitHub Pages):** https://digitalproduct188.github.io/damane/
 - المستودع: `github.com/digitalproduct188/damane` (public)
-- الاستضافة: GitHub Pages من فرع `main` (المجلد الجذري `/`)
-- Deployment: تلقائي عند كل push — يستغرق ~30 ثانية
 
 ## تحديث الموقع
 ```bash
 cd damane
-bash tools/deploy.sh "وصف التغيير"
+bash tools/deploy-netlify.sh       # Netlify (الأساسي) — zip عبر API
+bash tools/deploy.sh "رسالة"       # GitHub Pages (مرآة) — Git Data API
 ```
-ينسخ الملفات إلى `damane-deploy`، يعمل commit وpush بمصادقة `gh`، ثم ينشر GitHub Pages تلقائيًا.
+كلاهما لا يحتاج git محليًا (أندرويد يمنع helper الـHTTPS).
 
-## Netlify (اختياري، جاهز للاستيراد)
-1. app.netlify.com → **Add new site** → **Import an existing project**
-2. **GitHub** → اختر المستودع `digitalproduct188/damane`
-3. Build command: *(فارغ)* — Publish directory: `.`
-4. Deploy
-
-`netlify.toml` و`_headers` يضبطان 404 و`noindex` للوحة الإدارة والكاش والرؤوس الأمنية.
-
-أو بدون حساب: اسحب `damane-site.zip` إلى https://app.netlify.com/drop
+## Netlify
+- الموقع: `damane` — معرفه في `~/.netlify_site` والرمز في `~/.netlify_token`
+- إدارة الرمز: https://app.netlify.com/user/applications#personal-access-tokens
+- `netlify.toml` و`_headers` يضبطان 404 و`noindex` للوحة الإدارة والكاش والرؤوس الأمنية
+- الربط التلقائي بـGitHub (اختياري): Site configuration → Build & deploy → Link repository
+  (Build command فارغ، Publish directory: `.`) — يتطلب تفويض GitHub من المتصفح
 
 ## نطاق مخصص (damane.store)
 1. اشترِ النطاق (nic.dz يتطلب سجلًا تجاريًا).

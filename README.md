@@ -144,19 +144,20 @@ damane/
 
 ## 6. النشر
 
-**الموقع منشور الآن:** https://digitalproduct188.github.io/damane/
-(المستودع: `github.com/digitalproduct188/damane` — GitHub Pages من فرع `main`.)
+**الموقع منشور الآن:** https://damane.netlify.app/ (الأساسي)
+ومرآة على GitHub Pages: https://digitalproduct188.github.io/damane/
+(المستودع: `github.com/digitalproduct188/damane`)
 
 - **تحديث الموقع بأمر واحد:**
   ```bash
-  bash tools/deploy.sh "وصف التغيير"
+  bash tools/deploy.sh "وصف التغيير"            # GitHub Pages (مرآة)
+  bash tools/deploy-netlify.sh                  # Netlify (الأساسي)
   ```
-  يعمل commit لكل الملفات ودفعها إلى `main` عبر **GitHub Git Data API** (سكربت `tools/publish.py`)،
-  بدون الحاجة إلى git محلي — مناسب لبيئات أندرويد التي تمنع helper الـHTTPS.
-  GitHub Pages يكتمل خلال ~30 ثانية.
-- **Netlify**: جاهز للاستيراد بدون أي إعداد — `netlify.toml` + `_headers` موجودان.
-  Netlify → Add new site → Import from GitHub → اختر `digitalproduct188/damane`
-  (Build command: فارغ، Publish directory: `.`). أو اسحب المجلد إلى app.netlify.com/drop.
+  النشر على GitHub يتم عبر **GitHub Git Data API** (`tools/publish.py`) بدون git محلي — مناسب لبيئات
+  أندرويد التي تمنع helper الـHTTPS. النشر على Netlify يتم عبر API بحزمة zip (`tools/deploy-netlify.sh`)
+  ويحتاج رمز `NETLIFY_AUTH_TOKEN` (يُقرأ أيضًا من `~/.netlify_token`) ومعرّف الموقع `~/.netlify_site`.
+- **Netlify**: الموقع مُنشأ ومربوط بالملفات: `damane.netlify.app`. للربط التلقائي بـGitHub لاحقًا:
+  Site configuration → Build & deploy → Link repository (يتطلب تفويض GitHub من المتصفح).
 - **Cloudflare Pages**: ارفع `damane-site.zip` (Direct Upload) → لا يحتاج build.
 - **نطاق**: `damane.store` متاح (نطاق `.dz` يتطلب سجلًا تجاريًا عبر nic.dz).
   بعد ربطه في GitHub Pages: أضف ملف `CNAME` يحتوي `damane.store` وحدّث الروابط في

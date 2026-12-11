@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://digitalproduct188.github.io/damane/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
-  <url><loc>https://digitalproduct188.github.io/damane/shop.html</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
-  <url><loc>https://digitalproduct188.github.io/damane/track.html</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
-  <url><loc>https://digitalproduct188.github.io/damane/account.html</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://damane.netlify.app/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://damane.netlify.app/shop.html</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://damane.netlify.app/track.html</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://damane.netlify.app/account.html</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>

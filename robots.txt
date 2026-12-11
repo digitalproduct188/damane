@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin/
 
-Sitemap: https://digitalproduct188.github.io/damane/sitemap.xml
+Sitemap: https://damane.netlify.app/sitemap.xml
