@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, follow">
   <title>إتمام الطلب | ضمانة</title>
   <link rel="stylesheet" href="assets/css/app.css">
   <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
@@ -10,8 +11,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0b1220">
   <meta property="og:type" content="website">
-  <link rel="canonical" href="https://damane.netlify.app/checkout.html">
-  <meta property="og:url" content="https://damane.netlify.app/checkout.html">
+  <link rel="canonical" href="https://damane.netlify.app/checkout">
+  <meta property="og:url" content="https://damane.netlify.app/checkout">
   <meta property="og:site_name" content="ضمانة">
   <meta property="og:locale" content="ar_DZ">
   <meta property="og:title" content="إتمام الطلب | ضمانة">
@@ -37,7 +38,7 @@
   import { $, esc, money, toast, copy } from './assets/js/ui.js';
   import { mountChrome } from './assets/js/site.js';
   import { CONFIG } from './assets/js/config.js';
-  import { Cloud, isCloud } from './assets/js/cloud.js';
+  import { Cloud, SB, isCloud } from './assets/js/cloud.js';
 
   mountChrome('');
 
@@ -114,6 +115,7 @@
       <div class="row-between small mb8"><span class="muted">المجموع</span><b id="sSub">${money(quote.subtotal)}</b></div>
       <div class="row-between small mb8"><span class="muted">الخصم</span><b id="sDisc" style="color:var(--brand2)">${quote.discount ? '− ' + money(quote.discount) : '0 دج'}</b></div>
       <div class="row-between"><b>الإجمالي</b><b class="price" style="font-size:20px" id="sTotal">${money(quote.total)}</b></div>
+      <div class="tiny mt8" id="stockNote"></div>
 
       <div class="row mt16" style="gap:6px">
         <input class="input" id="coupon" placeholder="كود الخصم" style="flex:1">
@@ -217,20 +219,50 @@
     });
     if (!res.ok) return toast(res.error || 'تعذّر إنشاء الطلب', 'err');
     Cart.clear();
+    localStorage.setItem('damane_phone', phone);
 
-    /* في الوضع السحابي: ندفع نسخة إلى Supabase (لا يوقف الطلب إن فشل) */
+    /* في الوضع السحابي: نرسل الطلب إلى الخادم. إن فشل الإرسال نحتفظ به
+       محليًا ونعرض زر إعادة المحاولة في صفحة الطلب. */
+    let cloudNo = '';
     if (isCloud()) {
       toast('جارٍ تسجيل الطلب في الخادم…');
       try {
         const r = await Cloud.pushOrder({ ...res.order, proof, coupon: couponCode }, quote.lines);
-        if (r.ok) Data.orders.update(res.order.id, { cloud_no: r.no || '', cloud_id: r.order_id || '' });
-      } catch { /* تجاهل: الطلب محفوظ محليًا */ }
+        if (r && r.ok) {
+          cloudNo = r.no || '';
+          Data.orders.update(res.order.id, {
+            cloud_no: cloudNo, cloud_id: r.order_id || '', cloud_ok: true, cloud_lines: quote.lines,
+          });
+        } else {
+          Data.orders.update(res.order.id, { cloud_ok: false, cloud_lines: quote.lines, cloud_error: (r && r.error) || '' });
+        }
+      } catch (e) {
+        Data.orders.update(res.order.id, { cloud_ok: false, cloud_lines: quote.lines, cloud_error: String(e && e.message || e) });
+      }
     }
+
+    const keep = cloudNo || res.order.no;
+    try {
+      const list = JSON.parse(localStorage.getItem('damane_my_orders') || '[]');
+      localStorage.setItem('damane_my_orders', JSON.stringify([keep, ...list.filter(x => x !== keep)].slice(0, 40)));
+    } catch { /* تجاهل */ }
 
     location.href = 'order.html?no=' + encodeURIComponent(res.order.no);
   };
 
   refresh();
+
+  /* تنبيه صادق إن كان أحد المنتجات غير متوفر في المخزون الآن */
+  if (isCloud()) {
+    SB.stock().then((st) => {
+      const out = items
+        .filter(i => Number(st[String(i.product.slug || i.product.id).toLowerCase()] || 0) < i.qty)
+        .map(i => i.product.name);
+      if (out.length) {
+        $('#stockNote').innerHTML = `<span style="color:#fcd34d">⏳ ${esc(out.join('، '))}: التسليم خلال ساعات من تأكيد الدفع (غير متوفر فوريًا الآن).</span>`;
+      }
+    });
+  }
 </script>
 </body>
 </html>

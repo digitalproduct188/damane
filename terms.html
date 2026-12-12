@@ -11,8 +11,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0b1220">
   <meta property="og:type" content="website">
-  <link rel="canonical" href="https://damane.netlify.app/terms.html">
-  <meta property="og:url" content="https://damane.netlify.app/terms.html">
+  <link rel="canonical" href="https://damane.netlify.app/terms">
+  <meta property="og:url" content="https://damane.netlify.app/terms">
   <meta property="og:site_name" content="ضمانة">
   <meta property="og:locale" content="ar_DZ">
   <meta property="og:title" content="الشروط والضمان | ضمانة">
@@ -92,7 +92,7 @@
       <h3 class="mb8">8. التواصل</h3>
       <p class="small mb16">أي سؤال أو خلاف يُحلّ وديًا أولًا عبر قنوات الدعم الرسمية.</p>
       <div class="row wrap">
-        <a class="btn btn-primary btn-sm" href="https://wa.me/213555000000" target="_blank" rel="noopener">واتساب الدعم</a>
+        <a class="btn btn-primary btn-sm" id="waBtn" data-wa href="#" target="_blank" rel="noopener">واتساب الدعم</a>
         <a class="btn btn-sm" href="track.html">تتبع طلب</a>
         <a class="btn btn-sm btn-ghost" href="index.html#faq">الأسئلة الشائعة</a>
       </div>
@@ -103,9 +103,12 @@
 <script type="module">
   import { mountChrome } from './assets/js/site.js';
   import { Data } from './assets/js/store.js';
+  import { waHref } from './assets/js/ui.js';
   mountChrome('');
-  const wa = (Data.settings.whatsapp || '').replace(/[^\d]/g, '');
-  if (wa) document.querySelectorAll('a[href*="wa.me"]').forEach((a) => { a.href = 'https://wa.me/' + wa; });
+  const href = waHref(Data.settings.whatsapp || '');
+  if (href) document.querySelectorAll('a[data-wa]').forEach((a) => { a.href = href; });
+  const b = document.getElementById('waBtn');
+  if (!href && b) b.style.display = 'none';
 </script>
 </body>
 </html>

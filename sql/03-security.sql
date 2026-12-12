@@ -104,7 +104,7 @@ alter default privileges in schema public
 grant execute on function public.create_order(jsonb) to anon, authenticated;
 grant execute on function public.attach_proof(text, text, text) to anon, authenticated;
 grant execute on function public.track_order(text, text) to anon, authenticated;
-grant execute on function public.track_orders_by_phone(text) to anon, authenticated;
+grant execute on function public.public_stock() to anon, authenticated;
 grant execute on function public.deliver_order(uuid) to authenticated;
 grant execute on function public.confirm_and_deliver(uuid) to authenticated;
 grant execute on function public.cloud_stock_summary() to authenticated;

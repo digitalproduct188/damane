@@ -4,26 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>تتبع الطلب | ضمانة</title>
+  <meta name="description" content="تتبّع طلبك في ضمانة برقم الطلب ورقم الهاتف، واعرض بيانات اشتراكك مباشرة.">
+  <meta name="robots" content="noindex, follow">
   <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="canonical" href="https://damane.netlify.app/track">
 </head>
 <body>
 <main class="container container-sm mt24">
   <h1 style="font-size:23px">تتبع طلبك</h1>
-  <p class="muted small mb16">أدخل رقم الطلب أو رقم هاتفك — يعمل حتى من جهاز آخر.</p>
+  <p class="muted small mb16">أدخل رقم الطلب ورقم الهاتف معًا — يعمل من أي جهاز.</p>
 
   <div class="card">
     <div class="grid g2">
       <div class="field" style="margin:0">
-        <label class="label">رقم الطلب</label>
-        <input class="input" id="no" placeholder="DMN-1041" dir="ltr">
+        <label class="label" for="no">رقم الطلب</label>
+        <input class="input" id="no" placeholder="DMN-1041-8F3A2C" dir="ltr" autocomplete="off">
       </div>
       <div class="field" style="margin:0">
-        <label class="label">رقم الهاتف</label>
-        <input class="input" id="phone" placeholder="05xxxxxxxx" inputmode="tel" dir="ltr">
+        <label class="label" for="phone">رقم الهاتف</label>
+        <input class="input" id="phone" placeholder="05xxxxxxxx" inputmode="tel" dir="ltr" autocomplete="tel">
       </div>
     </div>
-    <button class="btn btn-primary btn-block mt16" id="go">بحث</button>
-    <p class="hint center mt8">أحدهما يكفي — أدخل الاثنين لطلب قديم على جهاز آخر.</p>
+    <button type="button" class="btn btn-primary btn-block mt16" id="go">بحث</button>
+    <p class="hint center mt8">رقم الطلب موجود في رسالة التأكيد أو في صفحة طلبك.</p>
   </div>
 
   <div id="results" class="col mt16" style="gap:10px"></div>
@@ -31,7 +38,7 @@
 
 <script type="module">
   import { Data } from './assets/js/store.js';
-  import { $, esc, money, statusBadge, dateAr, timeAgo, modal, copy, toast } from './assets/js/ui.js';
+  import { $, esc, money, statusBadge, dateAr, modal, copy, toast, param } from './assets/js/ui.js';
   import { mountChrome } from './assets/js/site.js';
   import { SB, isCloud } from './assets/js/cloud.js';
 
@@ -39,6 +46,8 @@
 
   const saved = localStorage.getItem('damane_phone') || '';
   if (saved) $('#phone').value = saved;
+  const qNo = param('no');
+  if (qNo) $('#no').value = qNo;
 
   function localCard(o) {
     const items = Data.orders.items(o.id);
@@ -54,7 +63,7 @@
   }
 
   function cloudCard(o) {
-    return `<button class="card card-flat" data-cloud="${esc(o.no)}" style="display:block;width:100%;text-align:right;cursor:pointer">
+    return `<button type="button" class="card card-flat" data-cloud="${esc(o.no)}" style="display:block;width:100%;text-align:right;cursor:pointer">
       <div class="row-between wrap">
         <div>
           <b style="color:var(--brand2)">${esc(o.no)}</b>
@@ -88,13 +97,13 @@
               ${(d.creds || []).map(c => `
                 <div class="row mt8" style="gap:6px">
                   <div class="code-box" style="flex:1">${esc(c.email)} : ${esc(c.password)}</div>
-                  <button class="btn btn-xs" data-copy="${esc(c.email + ' | ' + c.password)}">نسخ</button>
+                  <button type="button" class="btn btn-xs" data-copy="${esc(c.email + ' | ' + c.password)}">نسخ</button>
                 </div>`).join('')}
             </div>`).join('')}
             <p class="hint mt8">احتفظ بالبيانات في مكان آمن — لا تغيّر كلمة السر في الحسابات المشتركة.</p>
           </div>` : `<p class="hint">${o.status === 'delivered' ? '' : 'ستظهر بيانات الاشتراك هنا مباشرة بعد تأكيد الدفع والتسليم.'}</p>`}
       `,
-      footer: `<button class="btn btn-ghost" id="cclose">إغلاق</button>`,
+      footer: `<button type="button" class="btn btn-ghost" id="cclose">إغلاق</button>`,
       onMount(root, close) {
         root.querySelector('#cclose').onclick = close;
         root.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(b.dataset.copy, 'تم النسخ ✓'));
@@ -102,46 +111,47 @@
     });
   }
 
+  function saveMyOrder(no) {
+    try {
+      const list = JSON.parse(localStorage.getItem('damane_my_orders') || '[]');
+      const next = [no, ...list.filter(x => x !== no)].slice(0, 40);
+      localStorage.setItem('damane_my_orders', JSON.stringify(next));
+    } catch { /* تجاهل */ }
+  }
+
   async function search() {
     const no = $('#no').value.trim();
     const phone = $('#phone').value.replace(/\s/g, '');
-    if (!no && !phone) return toast('أدخل رقم الطلب أو الهاتف', 'err');
-    if (phone) localStorage.setItem('damane_phone', phone);
+    if (!no) return toast('أدخل رقم الطلب', 'err');
+    if (!/^0[5-7]\d{8}$/.test(phone)) return toast('أدخل رقم الهاتف الذي طلبت به', 'err');
+    localStorage.setItem('damane_phone', phone);
+    saveMyOrder(no);
 
     /* 1) محلي أولًا */
-    let local = [];
-    if (no) { const o = Data.orders.byNo(no); local = o ? [o] : []; }
-    else local = Data.orders.byPhone(phone);
-
-    if (local.length) {
-      $('#results').innerHTML = local.map(localCard).join('');
-      return;
-    }
+    const loc = Data.orders.byNo(no);
+    if (loc) { $('#results').innerHTML = localCard(loc); return; }
 
     /* 2) سحابي */
-    if (isCloud() && phone) {
+    if (isCloud()) {
       $('#results').innerHTML = '<div class="card empty small">جارٍ البحث في الخادم…</div>';
       try {
-        let list = [];
-        if (no) { const o = await SB.trackOrder(no, phone); list = o && o.no ? [o] : []; }
-        else list = await SB.trackByPhone(phone);
-        if (!list.length) throw new Error('empty');
-        $('#results').innerHTML = list.map(cloudCard).join('');
-        $('#results').querySelectorAll('[data-cloud]').forEach(b => {
-          b.onclick = () => showCloud(list.find(x => x.no === b.dataset.cloud));
-        });
-        return;
+        const o = await SB.trackOrder(no, phone);
+        if (o && o.no) {
+          $('#results').innerHTML = cloudCard(o);
+          $('#results').querySelector('[data-cloud]').onclick = () => showCloud(o);
+          return;
+        }
       } catch { /* fall through */ }
     }
 
     $('#results').innerHTML = `<div class="card empty"><div class="big">🔍</div><b>لا يوجد طلب مطابق</b>
-      <p class="small mt8">تأكد من الرقم أو تواصل معنا على واتساب.</p></div>`;
+      <p class="small mt8">تأكد من رقم الطلب والهاتف معًا. إن استمرت المشكلة تواصل مع الدعم.</p></div>`;
   }
 
   $('#go').onclick = search;
   $('#phone').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
   $('#no').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
-  if (saved) search();
+  if (qNo && saved) search();
 </script>
 </body>
 </html>

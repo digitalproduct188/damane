@@ -2,8 +2,20 @@
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
 
+# الإعدادات الحساسة للتحديث الفوري — لا تُخزَّن في المتصفح
+/assets/js/config.js
+  Cache-Control: no-cache, must-revalidate
+  Access-Control-Allow-Origin: *
+
 /assets/*
-  Cache-Control: public, max-age=604800
+  Cache-Control: public, max-age=3600, must-revalidate
+
+# الصفحات (HTML) تُحدَّث فورًا
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*.js
+  Cache-Control: public, max-age=3600, must-revalidate
 
 /*
   X-Content-Type-Options: nosniff

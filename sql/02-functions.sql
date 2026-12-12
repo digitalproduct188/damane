@@ -7,9 +7,13 @@
 --  FUNCTIONS
 -- ============================================================
 
--- Next sequential order number.
+-- Next order number. The random suffix makes the number unguessable so that
+-- tracking cannot be enumerated with a phone number alone.
 create or replace function public.next_order_no() returns text
-language sql as $$ select 'DMN-' || nextval('order_no_seq'); $$;
+language sql as $$
+  select 'DMN-' || nextval('order_no_seq') || '-'
+         || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+$$;
 
 -- Create an order from the storefront (anonymous visitor).
 create or replace function public.create_order(payload jsonb)
@@ -199,21 +203,25 @@ language sql security definer set search_path = public as $$
   ) t;
 $$;
 
--- Customer order tracking by phone (account page, no login).
-create or replace function public.track_orders_by_phone(p_phone text)
+-- Public stock availability (counts only, no credentials).
+-- Used by the storefront to show an honest "available now" badge.
+create or replace function public.public_stock()
 returns jsonb
 language sql security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'no', o.no, 'status', o.status, 'total', o.total,
-    'created_at', o.created_at, 'delivery', o.delivery,
-    'items', (select jsonb_agg(jsonb_build_object('name', i.name, 'plan', i.plan_label, 'qty', i.qty))
-              from order_items i where i.order_id = o.id)
-  ) order by o.created_at desc), '[]'::jsonb)
-  from orders o
-  where o.phone = p_phone;
+  select coalesce(jsonb_object_agg(sku, n), '{}'::jsonb)
+  from (
+    select lower(sku) as sku, count(*) as n
+      from digital_stock
+     where used = false and coalesce(sku, '') <> ''
+     group by lower(sku)
+  ) t;
 $$;
 
--- Customer order tracking (does not expose customer records).
+-- Phone-only listing was removed: it exposed delivered credentials to anyone
+-- who knew a customer's phone number. Tracking now requires order no + phone.
+drop function if exists public.track_orders_by_phone(text);
+
+-- Customer order tracking (order number + phone; does not expose customer records).
 create or replace function public.track_order(p_no text, p_phone text)
 returns jsonb
 language plpgsql security definer set search_path = public as $$

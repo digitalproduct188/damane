@@ -155,18 +155,15 @@
 
 <script type="module">
   import { Data } from './assets/js/store.js';
-  import { money, esc, $ } from './assets/js/ui.js';
+  import { money, esc, $, waHref } from './assets/js/ui.js';
   import { mountChrome, productCard } from './assets/js/site.js';
 
   mountChrome('home');
 
-  const waNum = String(Data.settings.whatsapp || '').replace(/[^\d]/g, '');
-  if (waNum) {
-    const cta = document.getElementById('waCta');
-    cta.href = 'https://wa.me/' + waNum;
-    cta.target = '_blank';
-    cta.rel = 'noopener';
-  }
+  const cta = document.getElementById('waCta');
+  const waLink = waHref(Data.settings.whatsapp || '');
+  if (waLink) { cta.href = waLink; cta.target = '_blank'; cta.rel = 'noopener'; }
+  else cta.style.display = 'none';
 
   const products = Data.products.list({ activeOnly: true });
   $('#featured').innerHTML = products.slice(0, 8).map(productCard).join('');

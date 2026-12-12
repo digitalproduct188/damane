@@ -4,22 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>حسابي | ضمانة</title>
+  <meta name="description" content="طلباتك واشتراكاتك في ضمانة — بدون كلمة سر، برقم هاتفك.">
+  <meta name="robots" content="noindex, follow">
   <link rel="stylesheet" href="assets/css/app.css">
   <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0b1220">
+  <link rel="canonical" href="https://damane.netlify.app/account">
   <meta property="og:type" content="website">
-  <link rel="canonical" href="https://damane.netlify.app/account.html">
-  <meta property="og:url" content="https://damane.netlify.app/account.html">
+  <meta property="og:url" content="https://damane.netlify.app/account">
   <meta property="og:site_name" content="ضمانة">
   <meta property="og:locale" content="ar_DZ">
   <meta property="og:title" content="حسابي | ضمانة">
   <meta property="og:description" content="اشتراكاتك الرقمية… بضمانة — تسليم فوري وضمان كامل في الجزائر.">
   <meta property="og:image" content="https://damane.netlify.app/assets/img/og.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="حسابي | ضمانة">
-  <meta name="twitter:image" content="https://damane.netlify.app/assets/img/og.png">
 </head>
 <body>
 <main class="container mt24">
@@ -28,12 +27,22 @@
 
 <script type="module">
   import { Data } from './assets/js/store.js';
-  import { $, esc, money, statusBadge, dateAr, copy, toast } from './assets/js/ui.js';
+  import { $, esc, money, statusBadge, dateAr, toast, timeAgo } from './assets/js/ui.js';
   import { mountChrome } from './assets/js/site.js';
+  import { SB, isCloud } from './assets/js/cloud.js';
 
   mountChrome('account');
 
   let phone = localStorage.getItem('damane_phone') || '';
+
+  const myNos = () => {
+    try { return JSON.parse(localStorage.getItem('damane_my_orders') || '[]'); }
+    catch { return []; }
+  };
+  const saveNo = (no) => {
+    const list = [no, ...myNos().filter(x => x.toLowerCase() !== no.toLowerCase())].slice(0, 40);
+    localStorage.setItem('damane_my_orders', JSON.stringify(list));
+  };
 
   function loginView() {
     $('#page').innerHTML = `
@@ -41,9 +50,9 @@
         <h1 style="font-size:23px">حسابي</h1>
         <p class="muted small mb16">أدخل رقم هاتفك لعرض طلباتك واشتراكاتك — بدون كلمة سر.</p>
         <div class="card">
-          <div class="field"><label class="label">رقم الهاتف</label>
+          <div class="field"><label class="label" for="ph">رقم الهاتف</label>
             <input class="input" id="ph" placeholder="05xxxxxxxx" inputmode="tel" value="${esc(phone)}"></div>
-          <button class="btn btn-primary btn-block" id="go">دخول</button>
+          <button type="button" class="btn btn-primary btn-block" id="go">دخول</button>
           <p class="hint center mt8">نستعمل رقم الهاتف الذي طلبت به.</p>
         </div>
       </div>`;
@@ -52,56 +61,99 @@
       if (!/^0[5-7]\d{8}$/.test(v)) return toast('رقم غير صحيح', 'err');
       phone = v; localStorage.setItem('damane_phone', v); render();
     };
+    $('#ph').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#go').click(); });
   }
 
-  function render() {
+  function normalize(o, cloud = false) {
+    const items = cloud
+      ? (o.items || []).map(i => ({ name: i.name, plan: i.plan || '' }))
+      : Data.orders.items(o.id).map(i => ({ name: i.name, plan: i.plan_label || '' }));
+    return {
+      no: o.no,
+      status: o.status,
+      total: Number(o.total) || 0,
+      created_at: o.created_at,
+      items,
+      hasCreds: !!(o.delivery && o.delivery.length),
+    };
+  }
+
+  async function loadOrders() {
+    const out = new Map();
+    for (const o of Data.orders.byPhone(phone)) out.set(o.no.toLowerCase(), normalize(o));
+
+    const list = [...new Set([...myNos(), ...[...out.values()].map(o => o.no)])].slice(0, 12);
+    if (isCloud() && list.length) {
+      const rows = await Promise.all(list.map(n => SB.trackOrder(n, phone).catch(() => null)));
+      rows.forEach((r) => { if (r && r.no) out.set(r.no.toLowerCase(), normalize(r, true)); });
+    }
+    return [...out.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  }
+
+  async function render() {
     if (!phone) return loginView();
-    const orders = Data.orders.byPhone(phone);
+    $('#page').innerHTML = '<div class="card empty small">جارٍ تحميل طلباتك…</div>';
+
+    const orders = await loadOrders();
     const cust = Data.customers.byPhone(phone);
-    const subs = orders.filter(o => o.status === 'delivered' && o.delivery && o.delivery.length);
+    const subs = orders.filter(o => o.hasCreds);
 
     $('#page').innerHTML = `
       <div class="row-between wrap mb16">
         <div class="row">
-          <div class="avatar-lg">${esc((cust ? cust.name : 'ع').slice(0, 2))}</div>
+          <div class="avatar-lg">${esc((cust ? cust.name : 'عميل ضمانة').slice(0, 2))}</div>
           <div>
             <h1 style="font-size:20px">${esc(cust ? cust.name : 'عميل ضمانة')}</h1>
             <p class="small muted" dir="ltr">${esc(phone)}</p>
           </div>
         </div>
-        <button class="btn btn-sm btn-ghost" id="out">تغيير الرقم</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="out">تغيير الرقم</button>
       </div>
 
       ${subs.length ? `<div class="card mb16" style="border-color:rgba(52,211,153,.4)">
         <h3 class="mb8">🔑 اشتراكاتي النشطة</h3>
-        ${subs.map(o => o.delivery.map(d => `
+        ${subs.map(o => `
           <div class="row-between card card-flat mt8" style="padding:12px">
-            <div><b class="small">${esc(d.name)}</b><div class="tiny muted">${esc(d.plan)} · ${esc(o.no)}</div></div>
-            <a class="btn btn-xs" href="order.html?no=${encodeURIComponent(o.no)}">عرض البيانات</a>
-          </div>`).join('')).join('')}
+            <div><b class="small">${esc(o.items.map(i => i.name).join(' + ') || 'اشتراك')}</b>
+              <div class="tiny muted">${esc(o.no)}</div></div>
+            <a class="btn btn-xs" href="track.html?no=${encodeURIComponent(o.no)}">عرض البيانات</a>
+          </div>`).join('')}
       </div>` : ''}
+
+      <div class="card mb16">
+        <h3 class="mb8">إضافة طلب إلى حسابي</h3>
+        <p class="hint mb8">أدخل رقم الطلب (مثل DMN-1041-8F3A2C) ليظهر هنا على هذا الجهاز.</p>
+        <div class="row" style="gap:8px">
+          <input class="input" id="addNo" placeholder="DMN-..." dir="ltr" style="flex:1">
+          <button type="button" class="btn btn-primary" id="addBtn">إضافة</button>
+        </div>
+      </div>
 
       <div class="card">
         <div class="row-between mb16"><h3>طلباتي (${orders.length})</h3>
           <a href="shop.html" class="btn btn-sm btn-primary">تسوّق المزيد</a></div>
         ${orders.length ? `<div class="col" style="gap:8px">
-          ${orders.map(o => {
-            const its = Data.orders.items(o.id);
-            return `<a href="order.html?no=${encodeURIComponent(o.no)}" class="card card-flat" style="padding:12px;display:block">
+          ${orders.map(o => `
+            <a href="track.html?no=${encodeURIComponent(o.no)}" class="card card-flat" style="padding:12px;display:block">
               <div class="row-between wrap">
                 <div><b class="small" style="color:var(--brand2)">${esc(o.no)}</b>
-                  <div class="tiny muted">${esc(its.map(i => i.name + ' · ' + i.plan_label).join(' + '))}</div>
+                  <div class="tiny muted">${esc(o.items.map(i => i.name + (i.plan ? ' · ' + i.plan : '')).join(' + '))}</div>
                   <div class="tiny muted">${dateAr(o.created_at)}</div></div>
                 <div class="row"><b class="small">${money(o.total)}</b>${statusBadge(o.status)}</div>
-              </div></a>`;
-          }).join('')}
+              </div></a>`).join('')}
         </div>` : `<div class="empty"><div class="big">🛍</div><b>لا توجد طلبات بعد</b>
-          <p class="small mt8">ابدأ بأول اشتراك لك الآن.</p>
+          <p class="small mt8">إن طلبت من جهاز آخر، أضف رقم طلبك أعلاه.</p>
           <div class="mt16"><a href="shop.html" class="btn btn-primary">تسوّق الآن</a></div></div>`}
       </div>`;
 
     $('#out').onclick = () => { localStorage.removeItem('damane_phone'); phone = ''; loginView(); };
+    $('#addBtn').onclick = () => {
+      const no = $('#addNo').value.trim();
+      if (!/^DMN-/i.test(no)) return toast('رقم الطلب يبدأ بـ DMN-', 'err');
+      saveNo(no); toast('تمت الإضافة ✓'); render();
+    };
   }
+
   render();
 </script>
 </body>

@@ -135,27 +135,11 @@ export function emptyState(icon, title, sub = '') {
   return `<div class="empty"><div class="big">${icon}</div><b>${esc(title)}</b>${sub ? `<p class="small">${esc(sub)}</p>` : ''}</div>`;
 }
 
-/* ---- أشرطة إثبات اجتماعي ---- */
-const NAMES = ['أمين ب.', 'سارة م.', 'ياسين ح.', 'نور الهدى', 'إلياس ب.', 'مروة ع.', 'عبد الرحمان', 'ليلى ز.', 'رياض ك.', 'هاجر س.'];
-const WIL = ['الجزائر', 'وهران', 'قسنطينة', 'سطيف', 'عنابة', 'بجاية', 'تلمسان', 'البليدة', 'باتنة', 'ورقلة'];
-export function proofTicker(el, products) {
-  if (!el) return;
-  const pick = () => {
-    const p = products[Math.floor(Math.random() * products.length)];
-    if (!p) return '';
-    const qty = 1 + Math.floor(Math.random() * 3);
-    return `<span class="font-black" style="color:#f5b841">طلب جديد الآن:</span>
-      <b>${NAMES[Math.floor(Math.random() * NAMES.length)]}</b>
-      <span class="muted">من ${WIL[Math.floor(Math.random() * WIL.length)]}</span>
-      طلب <b style="color:#34d399">${qty} × ${esc(p.name)} (${money(p.price * qty)})</b>
-      <span class="muted tiny">— منذ لحظات</span>`;
-  };
-  el.innerHTML = pick();
-  setInterval(() => { el.innerHTML = pick(); }, 9000);
+/* ---- رابط واتساب: يُخفى إن كان الرقم لم يُضبط بعد ---- */
+export function waHref(number, text = '') {
+  const n = String(number || '').replace(/\D/g, '');
+  if (!n || n === '213555000000' || n === '0555000000') return '';
+  return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
 }
 
-export function liveVisitors(el, base = 34) {
-  if (!el) return;
-  const set = () => { el.textContent = base + Math.floor(Math.random() * 40); };
-  set(); setInterval(set, 7000);
-}
+export function liveVisitors() { /* أُزيل العدّ الوهمي للزوار */ }

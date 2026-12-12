@@ -2,9 +2,9 @@
    الهيكل المشترك للمتجر (header / footer)
    ============================================================ */
 import { Data, subscribe } from './store.js';
-import { $, esc, money, liveVisitors, proofTicker, productTile, param } from './ui.js';
+import { $, esc, money, productTile, param, waHref } from './ui.js';
 
-const WA = () => (Data.settings.whatsapp || '').replace(/[^\d]/g, '');
+const WA = () => waHref(Data.settings.whatsapp || '');
 
 export function mountChrome(active = '') {
   const s = Data.settings;
@@ -13,21 +13,15 @@ export function mountChrome(active = '') {
     ['shop.html', 'المتجر', 'shop'],
     ['track.html', 'تتبع طلب', 'track'],
     ['account.html', 'حسابي', 'account'],
-    ['admin/index.html', 'لوحة التحكم', 'admin'],
   ];
   const head = document.createElement('div');
   head.innerHTML = `
   <div class="proof">
     <div class="container">
       <span class="live-dot"></span>
-      <span>الزوار الآن بالمتجر:</span>
-      <span class="proof-count"><span id="liveVisitors">36</span> زائر</span>
-      <span class="hide-sm muted tiny">يتصفحون العروض حالياً</span>
-      <span class="hide-sm muted tiny">•</span>
-      <span class="hide-sm" style="color:#fcd34d;font-size:11px">ضمان كامل طوال المدة — تسليم فوري</span>
+      <span>${esc(s.announcement || 'توصيل فوري للاشتراكات — ضمان طوال المدة — دعم 7/24')}</span>
     </div>
   </div>
-  <div class="ticker-bar"><div class="container"><div class="t" id="ticker"></div></div></div>
   <header class="site-head">
     <div class="container">
       <a href="index.html" class="brand">
@@ -38,7 +32,7 @@ export function mountChrome(active = '') {
         ${nav.map(([href, label, key]) => `<a href="${href}" class="${active === key ? 'active' : ''}">${label}</a>`).join('')}
       </nav>
       <div class="spacer"></div>
-      <a class="icon-btn" href="https://wa.me/${WA()}" target="_blank" rel="noopener" title="واتساب">☎</a>
+      ${WA() ? `<a class="icon-btn" href="${WA()}" target="_blank" rel="noopener" title="واتساب">☎</a>` : ''}
       <a class="icon-btn" href="cart.html" title="السلة">🛍<span class="cart-badge" id="cartBadge">0</span></a>
     </div>
   </header>`;
@@ -62,12 +56,12 @@ export function mountChrome(active = '') {
         <a href="shop.html">كل المنتجات</a>
         <a href="track.html">تتبع طلب</a>
         <a href="account.html">حسابي</a>
-        <a href="admin/index.html">لوحة التحكم</a>
+        <a href="terms.html">الشروط والضمان</a>
       </div>
       <div>
         <h4>الدعم</h4>
-        <a href="https://wa.me/${WA()}" target="_blank" rel="noopener">واتساب</a>
-        <a href="tel:${esc(s.phone || '')}">${esc(s.phone || '')}</a>
+        ${WA() ? `<a href="${WA()}" target="_blank" rel="noopener">واتساب</a>` : ''}
+        ${s.phone && !/^0?555\s?00\s?00\s?00$/.test(String(s.phone).trim()) ? `<a href="tel:${esc(s.phone)}" dir="ltr">${esc(s.phone)}</a>` : ''}
         <a href="index.html#faq">الأسئلة الشائعة</a>
         <a href="terms.html">الشروط والضمان</a>
       </div>
@@ -80,8 +74,6 @@ export function mountChrome(active = '') {
   </div>`;
   document.body.appendChild(foot);
 
-  liveVisitors($('#liveVisitors'));
-  proofTicker($('#ticker'), Data.products.list({ activeOnly: true }));
   bindCart();
   injectPixels();
 }

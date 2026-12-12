@@ -7,6 +7,9 @@
    ============================================================ */
 import { CONFIG, isCloud } from './config.js';
 
+/* الصفحات تستورد isCloud من هنا */
+export { isCloud };
+
 const _cache = {};
 
 function base() { return (CONFIG.supabase.url || '').replace(/\/$/, ''); }
@@ -172,10 +175,12 @@ export const SB = {
     return (rows || []).map(mapOrder);
   },
 
-  /* كل طلبات هاتف — للعميل (عبر دالة آمنة، بدون كشف بيانات الآخرين) */
-  async trackByPhone(phone) {
-    const r = await req('/rest/v1/rpc/track_orders_by_phone', { method: 'POST', body: { p_phone: phone } });
-    return Array.isArray(r) ? r : [];
+  /* توفر المخزون لكل SKU (أعداد فقط) — لإظهار حالة التسليم بصدق */
+  async stock() {
+    try {
+      const r = await req('/rest/v1/rpc/public_stock', { method: 'POST', body: {} });
+      return r && typeof r === 'object' ? r : {};
+    } catch { return {}; }
   },
 
   async getOrder(id) {

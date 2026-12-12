@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, follow">
   <title>المنتج | ضمانة</title>
   <link rel="stylesheet" href="assets/css/app.css">
   <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32">
@@ -10,8 +11,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0b1220">
   <meta property="og:type" content="website">
-  <link rel="canonical" href="https://damane.netlify.app/product.html">
-  <meta property="og:url" content="https://damane.netlify.app/product.html">
+  <link rel="canonical" href="https://damane.netlify.app/product">
+  <meta property="og:url" content="https://damane.netlify.app/product">
   <meta property="og:site_name" content="ضمانة">
   <meta property="og:locale" content="ar_DZ">
   <meta property="og:title" content="المنتج | ضمانة">
@@ -28,6 +29,7 @@
   import { Data, Cart } from './assets/js/store.js';
   import { $, esc, money, toast, param, productTile } from './assets/js/ui.js';
   import { mountChrome, productCard, requireProduct } from './assets/js/site.js';
+  import { SB, isCloud } from './assets/js/cloud.js';
 
   mountChrome('shop');
 
@@ -52,7 +54,7 @@
           </div>
           <div class="row wrap" style="padding:12px;gap:8px">
             <span class="badge badge-green">✓ أصلي ومضمون</span>
-            <span class="badge badge-blue">⚡ تسليم فوري</span>
+            <span class="badge badge-blue" data-stock-badge>⚡ تسليم فوري</span>
             <span class="badge badge-gray">${esc(p.category)}</span>
           </div>
         </div>
@@ -96,7 +98,7 @@
           <div class="card card-flat mt16">
             <div class="row wrap" style="gap:14px">
               <span class="small">🛡️ ضمان كامل</span>
-              <span class="small">⚡ تسليم فوري</span>
+              <span class="small" data-stock-text>⚡ تسليم فوري</span>
               <span class="small">💳 CCP / Baridimob</span>
               <span class="small">💬 دعم 7/24</span>
             </div>
@@ -130,6 +132,22 @@
 
     $('#related').innerHTML = Data.products.list({ activeOnly: true })
       .filter(x => x.id !== p.id).slice(0, 4).map(productCard).join('');
+
+    /* توفر حقيقي من المخزون السحابي بدل وعد دائم بالتسليم الفوري */
+    if (isCloud()) {
+      SB.stock().then((st) => {
+        const n = Number(st[String(p.slug || p.id).toLowerCase()] || 0);
+        const badge = $('[data-stock-badge]');
+        const text = $('[data-stock-text]');
+        if (n > 0) {
+          if (badge) badge.textContent = '⚡ متوفر — تسليم فوري';
+          if (text) text.textContent = '⚡ متوفر الآن (' + n + ' حساب) — تسليم فوري';
+        } else {
+          if (badge) { badge.textContent = '⏳ التسليم خلال ساعات'; badge.className = 'badge badge-amber'; }
+          if (text) text.textContent = '⏳ غير متوفر حاليًا — نسلّم خلال ساعات من تأكيد الدفع';
+        }
+      });
+    }
 
     const sync = () => {
       const pl = plans.find(x => x.id === sel);
