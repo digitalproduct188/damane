@@ -1,14 +1,15 @@
+# ترتيب القواعد مهم: القاعدة الأكثر تحديدًا تأتي أخيرًا لتفوز.
 /admin/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
 
-# الإعدادات الحساسة للتحديث الفوري — لا تُخزَّن في المتصفح
-/assets/js/config.js
-  Cache-Control: no-cache, must-revalidate
-  Access-Control-Allow-Origin: *
-
+# الأصول تُخزَّن ساعة واحدة…
 /assets/*
   Cache-Control: public, max-age=3600, must-revalidate
+
+# …إلا الإعدادات الحساسة: تحديث فوري دائمًا
+/assets/js/config.js
+  Cache-Control: no-cache, no-store, must-revalidate
 
 # الصفحات (HTML) تُحدَّث فورًا
 /*.html

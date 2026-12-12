@@ -44,10 +44,10 @@ export function mountChrome(active = '') {
     <div class="cols">
       <div>
         <div class="brand mb8"><span class="logo">ض</span><span>${esc(s.store_name || 'ضمانة')}<small>${esc(s.store_lat || 'DAMANE')}</small></span></div>
-        <p class="muted small" style="max-width:38ch">${esc(s.tagline || '')} — متجر جزائري متخصص في بيع الاشتراكات الرقمية بأسعار مناسبة، تسليم فوري عبر البريد، ودعم على مدار الساعة.</p>
+        <p class="muted small" style="max-width:38ch">${esc(s.tagline || '')} — متجر جزائري متخصص في بيع الاشتراكات الرقمية بأسعار مناسبة، تسليم سريع عبر البريد، ودعم على مدار الساعة.</p>
         <div class="row mt16">
           <span class="badge badge-green">✓ ضمان</span>
-          <span class="badge badge-blue">⚡ تسليم فوري</span>
+          <span class="badge badge-blue">⚡ تسليم سريع</span>
           <span class="badge badge-gold">💳 CCP / Baridimob</span>
         </div>
       </div>
@@ -122,7 +122,6 @@ export function productCard(p) {
     <div class="prod-body">
       <div class="row-between">
         <span class="badge badge-gray tiny">${esc(p.category)}</span>
-        <span class="rating">★ ${esc(p.rating || 5)} <span class="muted tiny">(${esc(p.sold || 0)})</span></span>
       </div>
       <div class="prod-name">${esc(p.name)}</div>
       <div class="prod-desc">${esc(p.desc || '')}</div>

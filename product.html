@@ -16,7 +16,7 @@
   <meta property="og:site_name" content="ضمانة">
   <meta property="og:locale" content="ar_DZ">
   <meta property="og:title" content="المنتج | ضمانة">
-  <meta property="og:description" content="اشتراكاتك الرقمية… بضمانة — تسليم فوري وضمان كامل في الجزائر.">
+  <meta property="og:description" content="اشتراكاتك الرقمية… بضمانة — تسليم سريع وضمان كامل في الجزائر.">
   <meta property="og:image" content="https://damane.netlify.app/assets/img/og.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="المنتج | ضمانة">
@@ -54,15 +54,14 @@
           </div>
           <div class="row wrap" style="padding:12px;gap:8px">
             <span class="badge badge-green">✓ أصلي ومضمون</span>
-            <span class="badge badge-blue" data-stock-badge>⚡ تسليم فوري</span>
+            <span class="badge badge-blue" data-stock-badge>⚡ تسليم سريع</span>
             <span class="badge badge-gray">${esc(p.category)}</span>
           </div>
         </div>
 
         <div>
           <div class="row mb8">
-            <span class="rating">★ ${esc(p.rating || 5)}</span>
-            <span class="muted tiny">(${esc(p.sold || 0)} عملية بيع)</span>
+            <span class="badge badge-gray">${esc(p.category)}</span>
             ${p.badge ? `<span class="badge badge-gold">${esc(p.badge)}</span>` : ''}
           </div>
           <h1 style="font-size:26px;line-height:1.3">${esc(p.name)}</h1>
@@ -98,7 +97,7 @@
           <div class="card card-flat mt16">
             <div class="row wrap" style="gap:14px">
               <span class="small">🛡️ ضمان كامل</span>
-              <span class="small" data-stock-text>⚡ تسليم فوري</span>
+              <span class="small" data-stock-text>⚡ تسليم سريع</span>
               <span class="small">💳 CCP / Baridimob</span>
               <span class="small">💬 دعم 7/24</span>
             </div>
@@ -140,7 +139,7 @@
         const badge = $('[data-stock-badge]');
         const text = $('[data-stock-text]');
         if (n > 0) {
-          if (badge) badge.textContent = '⚡ متوفر — تسليم فوري';
+          if (badge) badge.textContent = '⚡ متوفر — تسليم فوري الآن';
           if (text) text.textContent = '⚡ متوفر الآن (' + n + ' حساب) — تسليم فوري';
         } else {
           if (badge) { badge.textContent = '⏳ التسليم خلال ساعات'; badge.className = 'badge badge-amber'; }
